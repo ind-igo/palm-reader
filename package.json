@@ -1,0 +1,12 @@
+{
+  "name": "palm-reader",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "cf deploy"
+  },
+  "devDependencies": {
+    "cf": "latest",
+    "wrangler": "latest"
+  }
+}

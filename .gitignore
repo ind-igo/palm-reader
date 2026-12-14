@@ -1,4 +1,11 @@
 /target
+node_modules/
 .DS_Store
 *.palm
 .wrangler/
+.cloudflare/
+
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
