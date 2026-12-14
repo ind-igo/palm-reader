@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>palm-reader</title>
+    <meta name="description" content="Seal a 256-bit key to your palms and knuckles. Runs entirely in your browser." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;500&display=swap" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="app" id="app">
+      <header class="top">
+        <div class="brand">
+          <svg class="mark" viewBox="0 0 48 48" aria-hidden="true">
+            <circle class="pulse" cx="24" cy="24" r="22.5" />
+            <circle class="ring" cx="24" cy="24" r="22.5" pathLength="1" transform="rotate(-90 24 24)" />
+            <path class="ticks" d="M24.0 5.8L24.0 3.2M27.4 4.7L27.6 3.5M30.7 5.6L31.1 4.5M33.8 7.0L34.4 6.0M36.6 9.0L37.4 8.1M39.0 11.4L39.9 10.6M41.0 14.2L42.0 13.6M42.4 17.3L43.5 16.9M43.3 20.6L44.5 20.4M42.2 24.0L44.8 24.0M43.3 27.4L44.5 27.6M42.4 30.7L43.5 31.1M41.0 33.8L42.0 34.4M39.0 36.6L39.9 37.4M36.6 39.0L37.4 39.9M33.8 41.0L34.4 42.0M30.7 42.4L31.1 43.5M27.4 43.3L27.6 44.5M24.0 42.2L24.0 44.8M20.6 43.3L20.4 44.5M17.3 42.4L16.9 43.5M14.2 41.0L13.6 42.0M11.4 39.0L10.6 39.9M9.0 36.6L8.1 37.4M7.0 33.8L6.0 34.4M5.6 30.7L4.5 31.1M4.7 27.4L3.5 27.6M5.8 24.0L3.2 24.0M4.7 20.6L3.5 20.4M5.6 17.3L4.5 16.9M7.0 14.2L6.0 13.6M9.0 11.4L8.1 10.6M11.4 9.0L10.6 8.1M14.2 7.0L13.6 6.0M17.3 5.6L16.9 4.5M20.6 4.7L20.4 3.5" />
+            <g transform="translate(2.4 0)">
+              <path class="hand" pathLength="1" d="M19.5 40L19.5 36.5Q16.8 35 15.6 32.4L10.8 24.4A1.6 1.6 0 0 1 13.4 22.6L16.2 26.5L16.2 14.4A1.4 1.4 0 0 1 19 14.4L19 21.5L20.4 21.5L20.4 11.4A1.4 1.4 0 0 1 23.2 11.4L23.2 21.5L24.6 21.5L24.6 12.9A1.4 1.4 0 0 1 27.4 12.9L27.4 21.5L28.8 21.5L28.8 16.7A1.2 1.2 0 0 1 31.2 16.7L31.2 31Q31.2 35 28.6 36.5L28.6 40" />
+              <path class="key" d="M22.1 28.2a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0ZM22.8 29.6L22.3 33H25.5L25 29.6Z" />
+            </g>
+          </svg>
+          palm-reader
+        </div>
+        <span class="local">runs locally, no server</span>
+      </header>
+
+      <main class="main">
+        <div class="left">
+          <div class="stage">
+            <video id="video" playsinline muted hidden></video>
+            <canvas id="stageCanvas" width="960" height="540"></canvas>
+            <p class="readout" id="readout">starting camera</p>
+            <p class="stage-cue" id="stageCue" hidden></p>
+            <div class="stage-bar" id="stageBar" hidden><i></i></div>
+            <div class="stage-tools">
+              <button type="button" class="stage-btn" id="torchBtn" aria-label="Toggle light" aria-pressed="false" hidden>
+                <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M9.2 1.5L3.8 8.8H8L6.8 14.5L12.2 7.2H8L9.2 1.5Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+              </button>
+              <button type="button" class="stage-btn" id="flipCamBtn" aria-label="Switch camera" hidden>⇄</button>
+            </div>
+          </div>
+          <div class="tiles">
+            <figure class="tile"><canvas width="128" height="128"></canvas><figcaption><span class="lbl" data-short="L palm">Left palm</span><span class="s"></span></figcaption></figure>
+            <figure class="tile"><canvas width="128" height="128"></canvas><figcaption><span class="lbl" data-short="R palm">Right palm</span><span class="s"></span></figcaption></figure>
+            <figure class="tile"><canvas width="128" height="128"></canvas><figcaption><span class="lbl" data-short="L back">Left knuckles</span><span class="s"></span></figcaption></figure>
+            <figure class="tile"><canvas width="128" height="128"></canvas><figcaption><span class="lbl" data-short="R back">Right knuckles</span><span class="s"></span></figcaption></figure>
+          </div>
+        </div>
+
+        <aside>
+          <div class="modes" role="tablist">
+            <button type="button" role="tab" id="tabEnroll" aria-selected="true">Enroll</button>
+            <button type="button" role="tab" id="tabRecover" aria-selected="false">Recover</button>
+          </div>
+
+          <div class="title-row">
+            <h1 id="title">Enroll your hands</h1>
+            <span class="step-count" id="stepCount" hidden></span>
+          </div>
+          <div class="step-pips" id="stepPips" aria-hidden="true"></div>
+          <p class="hint" id="hint" aria-live="polite"></p>
+          <ol class="steps" id="steps"></ol>
+
+          <div id="panelEnroll">
+            <div class="result" id="enrollResult" hidden>
+              <div class="result-head">
+                <p class="result-label">Your 256-bit key</p>
+                <button type="button" class="copy-btn" id="copyEnrollVmk">Copy</button>
+              </div>
+              <div class="key" id="enrollVmk"></div>
+              <p class="meta" id="enrollMeta"></p>
+              <button type="button" class="primary" id="goRecoverBtn">Test recovery</button>
+            </div>
+
+            <div class="actions">
+              <button type="button" class="ghost" id="downloadSlotBtn">Download .palm</button>
+              <button type="button" class="primary" id="startEnrollBtn" disabled>Start scan</button>
+              <button type="button" class="ghost" id="cancelBtn" hidden>Cancel</button>
+            </div>
+
+            <details class="options">
+              <summary><span>Options</span><span class="options-right"><span class="options-meta" id="enrollOptionsMeta"></span><span class="options-icon" aria-hidden="true"></span></span></summary>
+              <label class="field"><span>Capture</span>
+                <select id="captureStyle">
+                  <option value="auto" selected>Automatic</option>
+                  <option value="two">Both hands at once</option>
+                  <option value="one">One hand at a time</option>
+                </select>
+              </label>
+              <label class="field"><span>Scan</span>
+                <select id="enrollSurfaces">
+                  <option value="4" selected>Palms and knuckles</option>
+                  <option value="2">Palms only</option>
+                </select>
+              </label>
+              <label class="field"><span>Tolerance</span>
+                <select id="enrollBlocks">
+                  <option value="3" selected>Balanced, forgives changes in light</option>
+                  <option value="4">Strict, harder to match</option>
+                </select>
+              </label>
+              <label class="field"><span>Angles per surface</span>
+                <select id="enrollPoses">
+                  <option value="2" selected>Two, continuous tilt (more reliable)</option>
+                  <option value="1">One, faster</option>
+                </select>
+              </label>
+              <label class="field"><span>Message to lock with the key</span>
+                <input type="text" id="enrollSecret" value="My hands opened this." autocomplete="off" />
+              </label>
+              <label class="field"><span>Passphrase, also needed to recover</span>
+                <input type="password" id="enrollStory" placeholder="None" autocomplete="off" />
+              </label>
+              <label class="field check">
+                <input type="checkbox" id="soundEnabled" checked />
+                <span>Subtle sound on capture</span>
+              </label>
+            </details>
+          </div>
+
+          <div id="panelRecover" hidden>
+            <div class="slot" id="slotDropzone">
+              <span id="slotStatus">No .palm file loaded. Drop one here or choose a file.</span>
+              <button type="button" class="ghost" id="loadSlotBtn">Load file</button>
+              <input type="file" id="slotFileInput" accept=".palm,application/octet-stream" hidden />
+            </div>
+
+            <label class="field" id="recoverStoryWrap" hidden><span>Passphrase</span>
+              <input type="password" id="recoverStory" autocomplete="off" />
+            </label>
+
+            <div class="result" id="recoverResult" hidden>
+              <div class="result-head">
+                <p class="result-label">Your 256-bit key</p>
+                <button type="button" class="copy-btn" id="copyRecoverVmk">Copy</button>
+              </div>
+              <div class="key" id="recoverVmk"></div>
+              <p class="secret" id="recoverSecret" hidden></p>
+              <p class="meta" id="recoverMatch"></p>
+            </div>
+
+            <div class="actions">
+              <button type="button" class="primary" id="startRecoverBtn" disabled>Start scan</button>
+              <button type="button" class="ghost" id="cancelRecoverBtn" hidden>Cancel</button>
+            </div>
+
+            <details class="options">
+              <summary><span>Options</span><span class="options-right"><span class="options-meta" id="recoverOptionsMeta"></span><span class="options-icon" aria-hidden="true"></span></span></summary>
+              <label class="field"><span>Capture</span>
+                <select id="recoverCaptureStyle">
+                  <option value="auto" selected>Automatic</option>
+                  <option value="two">Both hands at once</option>
+                  <option value="one">One hand at a time</option>
+                </select>
+              </label>
+              <label class="field check">
+                <input type="checkbox" id="recoverSoundEnabled" checked />
+                <span>Subtle sound on capture</span>
+              </label>
+            </details>
+          </div>
+        </aside>
+      </main>
+
+      <footer class="foot">
+        Built in Rust and WebAssembly with Golay [23,12,7], KMAC256, XChaCha20-Poly1305 and Argon2id. No image leaves your browser.
+      </footer>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

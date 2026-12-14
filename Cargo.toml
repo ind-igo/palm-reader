@@ -1,0 +1,21 @@
+[package]
+name = "palm-reader"
+version = "0.1.0"
+edition = "2024"
+description = "Browser-native post-quantum dual-palm fuzzy extractor (Rust -> WASM)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
+tiny-keccak = { version = "2.0.2", features = ["kmac", "shake"] }
+zeroize = { version = "1.9.2", features = ["derive"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
