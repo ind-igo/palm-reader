@@ -906,7 +906,10 @@ function switchTab(tab) {
 
 tabEnroll.addEventListener("click", () => switchTab("enroll"));
 tabRecover.addEventListener("click", () => switchTab("recover"));
-goRecoverBtn.addEventListener("click", () => switchTab("recover"));
+goRecoverBtn.addEventListener("click", () => {
+  switchTab("recover");
+  if (!startRecoverBtn.disabled) startRecoverBtn.click();
+});
 
 function beginFlow(kind) {
   primeAudio();
@@ -1066,28 +1069,55 @@ function syncVideoGeometry() {
   stageCanvas.height = videoCrop.sh;
 }
 
-function drawFramingGuide(w, h, ready) {
-  const displayW = stageCanvas.clientWidth || w;
-  const scale = Math.max(1, w / displayW);
-  const box = Math.round(Math.min(w, h) * 0.56);
-  const x0 = Math.round((w - box) / 2);
-  const y0 = Math.round((h - box) * 0.38);
-  const x1 = x0 + box;
-  const y1 = y0 + box;
-  const arm = Math.round(box * 0.14);
+// Brand-matched hand silhouette vector (thumb on left by default; mirrored via expectedCrossSign)
+const HAND_OUTLINE = new Path2D(
+  "M19.5 40L19.5 36.5Q16.8 35 15.6 32.4L10.8 24.4A1.6 1.6 0 0 1 13.4 22.6L16.2 26.5L16.2 14.4A1.4 1.4 0 0 1 19 14.4L19 21.5L20.4 21.5L20.4 11.4A1.4 1.4 0 0 1 23.2 11.4L23.2 21.5L24.6 21.5L24.6 12.9A1.4 1.4 0 0 1 27.4 12.9L27.4 21.5L28.8 21.5L28.8 16.7A1.2 1.2 0 0 1 31.2 16.7L31.2 31Q31.2 35 28.6 36.5L28.6 40"
+);
+const PALM_CREASES = new Path2D(
+  "M29.2 25.0Q24.8 25.6 20.2 24.4M18.8 27.2Q23.4 28.0 28.2 29.4M18.8 27.6Q22.4 30.8 22.8 34.8"
+);
+const KNUCKLE_MARKS = new Path2D(
+  "M16.7 17.5H18.5M16.7 18.6H18.5" +
+  "M20.9 15.6H22.7M20.9 16.7H22.7" +
+  "M25.1 16.9H26.9M25.1 18.0H26.9" +
+  "M29.2 19.6H30.8M29.2 20.6H30.8" +
+  "M16.8 23.2Q17.6 22.4 18.4 23.2M21.0 22.8Q21.8 22.0 22.6 22.8M25.2 23.2Q26.0 22.4 26.8 23.2M29.2 24.0Q30.0 23.2 30.8 24.0"
+);
 
-  stageCtx.strokeStyle = ready ? "rgba(201, 168, 102, 0.72)" : "rgba(232, 223, 207, 0.28)";
-  stageCtx.lineWidth = 1.6 * scale;
-  stageCtx.beginPath();
-  // Top-left
-  stageCtx.moveTo(x0, y0 + arm); stageCtx.lineTo(x0, y0); stageCtx.lineTo(x0 + arm, y0);
-  // Top-right
-  stageCtx.moveTo(x1 - arm, y0); stageCtx.lineTo(x1, y0); stageCtx.lineTo(x1, y0 + arm);
-  // Bottom-right
-  stageCtx.moveTo(x1, y1 - arm); stageCtx.lineTo(x1, y1); stageCtx.lineTo(x1 - arm, y1);
-  // Bottom-left
-  stageCtx.moveTo(x0 + arm, y1); stageCtx.lineTo(x0, y1); stageCtx.lineTo(x0, y1 - arm);
-  stageCtx.stroke();
+function drawHandGuide(cx, cy, targetH, hand, side, { locked = false, idle = false, tiltDeg = 0 } = {}) {
+  const displayW = stageCanvas.clientWidth || stageCanvas.width;
+  const pxScale = Math.max(1, stageCanvas.width / displayW);
+  const s = targetH / 30;
+  const mirrorX = expectedCrossSign(hand, side) < 0 ? -1 : 1;
+
+  stageCtx.save();
+  stageCtx.translate(cx, cy);
+  if (tiltDeg) stageCtx.rotate((tiltDeg * Math.PI) / 180);
+  stageCtx.scale(mirrorX * s, s);
+  stageCtx.translate(-21.5, -25.5);
+
+  stageCtx.lineCap = "round";
+  stageCtx.lineJoin = "round";
+  stageCtx.shadowColor = "rgba(30, 7, 11, 0.85)";
+  stageCtx.shadowBlur = 4 * pxScale;
+
+  // Clear guide on idle & searching; fades gently once the real hand locks on
+  stageCtx.strokeStyle = locked
+    ? "rgba(201, 168, 102, 0.25)"
+    : idle
+      ? "rgba(232, 223, 207, 0.42)"
+      : "rgba(232, 223, 207, 0.62)";
+  stageCtx.lineWidth = (1.85 * pxScale) / s;
+  stageCtx.stroke(HAND_OUTLINE);
+
+  stageCtx.strokeStyle = locked
+    ? "rgba(201, 168, 102, 0.22)"
+    : idle
+      ? "rgba(201, 168, 102, 0.58)"
+      : "rgba(201, 168, 102, 0.82)";
+  stageCtx.lineWidth = (1.3 * pxScale) / s;
+  stageCtx.stroke(side === "knuckles" ? KNUCKLE_MARKS : PALM_CREASES);
+  stageCtx.restore();
 }
 
 function drawOverlay(det, label, color) {
@@ -1120,6 +1150,8 @@ function drawOverlay(det, label, color) {
 function tick() {
   requestAnimationFrame(tick);
   if (!video.videoWidth || !wasm || !handLandmarker) return;
+  if (video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
 
   syncVideoGeometry();
   const w = workCanvas.width;
@@ -1135,18 +1167,18 @@ function tick() {
 
   stageCtx.drawImage(workCanvas, 0, 0, stageCanvas.width, stageCanvas.height);
 
-  if (video.currentTime === lastVideoTime) return;
-  lastVideoTime = video.currentTime;
-
   const res = handLandmarker.detectForVideo(workCanvas, performance.now());
   const lms = res.landmarks || [];
 
   // Smart hand-switch gate: wait until the previous hand actually leaves frame (or 3.5s safety cap)
   if (state === "wait_switch") {
+    const nextStep = steps[stepIdx];
+    if (nextStep?.mode === "one") {
+      drawHandGuide(w * 0.5, h * 0.45, Math.min(w, h) * 0.62, nextStep.hand, nextStep.side, { locked: false });
+    }
     const elapsed = performance.now() - switchSince;
     if (elapsed >= 700 && lms.length === 0) switchSawClear = true;
     if ((switchSawClear && elapsed >= 1000) || elapsed >= 3500) {
-      const nextStep = steps[stepIdx];
       state = "wait_step";
       say(stepHint(nextStep), nextStep.label);
       setStageCue(stepCue(nextStep));
@@ -1184,7 +1216,13 @@ function burstProgress(n) {
 
 function tickOneHand(lms, w, h, activeStep) {
   if (state === "pause_step" || state === "pause_subpose" || state === "busy") {
-    if (state === "pause_subpose") drawFramingGuide(w, h, true);
+    const preview = state === "pause_subpose" ? lastPauseStep : state === "pause_step" ? steps[stepIdx] : null;
+    if (preview) {
+      drawHandGuide(w * 0.5, h * 0.45, Math.min(w, h) * 0.62, preview.hand, preview.side, {
+        locked: false,
+        tiltDeg: state === "pause_subpose" ? 16 : 0,
+      });
+    }
     return;
   }
 
@@ -1233,8 +1271,16 @@ function tickOneHand(lms, w, h, activeStep) {
   }
 
   const isCapturing = state === "wait_step" && burstSingleRois.length > 0;
-  if (state === "wait_step") {
-    drawFramingGuide(w, h, !!(det && det.okSize && orientOk));
+  if (state === "wait_step" && activeStep) {
+    drawHandGuide(w * 0.5, h * 0.45, Math.min(w, h) * 0.62, activeStep.hand, activeStep.side, {
+      locked: !!(det && det.okSize && orientOk),
+      tiltDeg: subPose > 0 ? 16 : 0,
+    });
+  } else if (state === "idle") {
+    drawHandGuide(w * 0.5, h * 0.46, Math.min(w, h) * 0.60, "left", "palms", {
+      idle: true,
+      locked: !!(det && det.okSize),
+    });
   }
   if (det) {
     drawOverlay(det, want, isCapturing ? BONE : det.okSize && orientOk ? BRASS : MUTED);
@@ -1285,7 +1331,16 @@ function tickOneHand(lms, w, h, activeStep) {
 }
 
 function tickTwoHands(lms, w, h, activeStep) {
-  if (state === "pause_step" || state === "pause_subpose" || state === "busy") return;
+  if (state === "pause_step" || state === "pause_subpose" || state === "busy") {
+    const preview = state === "pause_subpose" ? lastPauseStep : state === "pause_step" ? steps[stepIdx] : null;
+    if (preview) {
+      const gh = Math.min(w, h) * 0.58;
+      const tilt = state === "pause_subpose" ? 16 : 0;
+      drawHandGuide(w * 0.28, h * 0.46, gh, "left", preview.side, { tiltDeg: -tilt });
+      drawHandGuide(w * 0.72, h * 0.46, gh, "right", preview.side, { tiltDeg: tilt });
+    }
+    return;
+  }
 
   let leftLm = null, rightLm = null;
   if (lms.length >= 2) {
@@ -1343,6 +1398,30 @@ function tickTwoHands(lms, w, h, activeStep) {
   const bothReady = leftDet && rightDet && leftDet.okSize && rightDet.okSize && orientationOk && steady;
   const isCapturingBurst = state === "wait_step" && burstLeftRois.length > 0;
   const noun = renderMode === "knuckles" ? "knuckles" : "palm";
+
+  if (state === "wait_step" && activeStep) {
+    const gh = Math.min(w, h) * 0.58;
+    const tilt = subPose > 0 ? 16 : 0;
+    drawHandGuide(w * 0.28, h * 0.46, gh, "left", activeStep.side, {
+      locked: !!(leftDet && leftDet.okSize && orientationOk),
+      tiltDeg: -tilt,
+    });
+    drawHandGuide(w * 0.72, h * 0.46, gh, "right", activeStep.side, {
+      locked: !!(rightDet && rightDet.okSize && orientationOk),
+      tiltDeg: tilt,
+    });
+  } else if (state === "idle") {
+    const gh = Math.min(w, h) * 0.58;
+    const side = detectedSide === "knuckles" ? "knuckles" : "palms";
+    drawHandGuide(w * 0.28, h * 0.46, gh, "left", side, {
+      idle: true,
+      locked: !!(leftDet && leftDet.okSize),
+    });
+    drawHandGuide(w * 0.72, h * 0.46, gh, "right", side, {
+      idle: true,
+      locked: !!(rightDet && rightDet.okSize),
+    });
+  }
 
   if (leftDet) {
     drawOverlay(leftDet, `left ${noun}`, isCapturingBurst ? BONE : leftDet.okSize && orientationOk ? BRASS : MUTED);

@@ -3,12 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>palm-reader</title>
+    <title>Palm Reader</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" href="./favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="theme-color" content="#2a0a10" />
     <meta name="description" content="Seal a 256-bit key to your palms and knuckles. Runs entirely in your browser." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;500&display=swap" />
-    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./style.css?v=2" />
   </head>
   <body>
     <div class="app" id="app">
@@ -23,9 +27,12 @@
               <path class="key" d="M22.1 28.2a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0ZM22.8 29.6L22.3 33H25.5L25 29.6Z" />
             </g>
           </svg>
-          palm-reader
+          Palm Reader
         </div>
-        <span class="local">runs locally, no server</span>
+        <div class="top-meta">
+          <a class="nav-link" href="#faq">FAQ</a>
+          <span class="local">runs locally, no server</span>
+        </div>
       </header>
 
       <main class="main">
@@ -166,11 +173,82 @@
         </aside>
       </main>
 
+      <section class="faq" id="faq" aria-labelledby="faqTitle">
+        <div class="faq-head">
+          <p class="eyebrow">FAQ</p>
+          <h2 id="faqTitle">How Palm Reader works</h2>
+        </div>
+
+        <dl class="faq-list">
+          <div class="faq-item">
+            <dt>How is this different from Face ID or Touch ID?</dt>
+            <dd>
+              Most biometrics only <em>unlock</em> a key already stored on a hardware chip.
+              <strong>Palm Reader</strong> is a <em>fuzzy extractor</em>: it turns noisy camera frames of your
+              hands directly into the exact same 256-bit key every time—with no server, no account, and no
+              secure enclave holding it.
+            </dd>
+          </div>
+
+          <div class="faq-item">
+            <dt>Why do I need a <code>.palm</code> file?</dt>
+            <dd>
+              Real photos of skin flip ~15% of bits from scan to scan due to lighting and angle, so you cannot
+              simply hash a photo into a stable key. The <code>.palm</code> file (~1 MB) is
+              <strong>public helper data</strong>, not a secret: without your hands it is indistinguishable from
+              random noise, so you can safely back it up in iCloud, GitHub, or IPFS. It also makes your hands
+              reusable—enroll a fresh <code>.palm</code> file anytime to rotate keys without needing new hands.
+            </dd>
+          </div>
+
+          <div class="faq-item">
+            <dt>How does it work under the hood?</dt>
+            <dd>
+              MediaPipe tracks your hand landmarks in the browser, then a 134 KB Rust/WASM module crops
+              pure-skin palm and finger-joint regions, normalizes lighting with Single-Scale Retinex, and
+              extracts 300 crease bits per surface (1,200 across both hands) using deterministic Gabor filters—no
+              neural network embeddings. Enrollment seals a fresh random 256-bit key inside 1,024
+              error-correcting lockers (<code>Sample-then-Correct</code>) with Binary Golay [23,12,7], NIST
+              KMAC256, and XChaCha20-Poly1305. Recovery runs off-thread in a Web Worker and snaps noisy scans
+              back to the identical key byte for byte.
+            </dd>
+          </div>
+
+          <div class="faq-item">
+            <dt>Why palms and knuckles instead of my face?</dt>
+            <dd>
+              Faces and voices are public. The flexion creases on your palms and across the backs of your eight
+              finger joints are permanent, high-entropy, and rarely photographed.
+            </dd>
+          </div>
+
+          <div class="faq-item">
+            <dt>Does any photo or key leave my browser?</dt>
+            <dd>
+              No. Everything runs locally in WebAssembly on your device—no images, landmarks, keys, or
+              <code>.palm</code> files are ever uploaded. Disconnect from the internet after loading the page
+              and both enrollment and recovery still work.
+            </dd>
+          </div>
+
+          <div class="faq-item">
+            <dt>How secure is it?</dt>
+            <dd>
+              All cryptographic primitives are post-quantum symmetric (Golay codes, KMAC256, XChaCha20-Poly1305,
+              and optional Argon2id—zero elliptic curves or lattices). Both hands alone give roughly 90–120 bits
+              of offline classical security, making this an experimental demo rather than a standalone backup
+              for real funds. Add an optional passphrase for stronger offline protection.
+            </dd>
+          </div>
+        </dl>
+      </section>
+
       <footer class="foot">
-        Built in Rust and WebAssembly with Golay [23,12,7], KMAC256, XChaCha20-Poly1305 and Argon2id. No image leaves your browser.
+        <span>Built in Rust and WebAssembly with Golay [23,12,7], KMAC256, XChaCha20-Poly1305 and Argon2id.</span>
+        <a href="https://github.com/ind-igo/palm-reader" target="_blank" rel="noopener noreferrer">Source on GitHub ↗</a>
       </footer>
     </div>
 
-    <script type="module" src="./app.js"></script>
+    <script type="module" src="./app.js?v=6"></script>
   </body>
 </html>
