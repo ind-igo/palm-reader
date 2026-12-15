@@ -1149,7 +1149,10 @@ function drawHandGuide(cx, cy, targetH, hand, side, { locked = false, tiltDeg = 
       stageCtx.stroke();
     }
   }
-  if (tiltDeg) stageCtx.rotate((tiltDeg * Math.PI) / 180);
+  if (tiltDeg) {
+    const angle = side === "knuckles" ? -tiltDeg : tiltDeg;
+    stageCtx.rotate((angle * Math.PI) / 180);
+  }
   stageCtx.scale(mirrorX * s, s);
   stageCtx.translate(-21.5, -25.5);
 
