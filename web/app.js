@@ -1,10 +1,7 @@
 // palm-reader: a client-side fuzzy extractor that seals a 256-bit key to your palms and knuckles.
 // Two-hand (desktop) and one-hand (mobile) capture produce the same PALMRDR2 .palm files.
 
-import {
-  FilesetResolver,
-  HandLandmarker,
-} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/+esm";
+import { createPlate, draw, sample } from "./guilloche.js";
 
 const ROI_SIZE = 128;
 const ROI_LEN = ROI_SIZE * ROI_SIZE; // 16,384
@@ -28,7 +25,8 @@ const appEl = $("app");
 const video = $("video");
 const stageCanvas = $("stageCanvas");
 const stageCtx = stageCanvas.getContext("2d", { willReadFrequently: true });
-const readoutEl = $("readout");
+const eyebrow = $("eyebrow");
+const home = { title: $("title").innerHTML, hint: $("hint").textContent, label: eyebrow.textContent };
 const stageCueEl = $("stageCue");
 const stageBarEl = $("stageBar");
 const stageBarFill = stageBarEl.querySelector("i");
@@ -70,10 +68,6 @@ const recoverOptionsMeta = $("recoverOptionsMeta");
 
 const startEnrollBtn = $("startEnrollBtn");
 const cancelBtn = $("cancelBtn");
-const enrollResult = $("enrollResult");
-const enrollMeta = $("enrollMeta");
-const enrollVmkEl = $("enrollVmk");
-const copyEnrollVmkBtn = $("copyEnrollVmk");
 const downloadSlotBtn = $("downloadSlotBtn");
 const goRecoverBtn = $("goRecoverBtn");
 
@@ -84,12 +78,12 @@ const slotFileInput = $("slotFileInput");
 const recoverStoryWrap = $("recoverStoryWrap");
 const recoverStoryEl = $("recoverStory");
 const startRecoverBtn = $("startRecoverBtn");
-const cancelRecoverBtn = $("cancelRecoverBtn");
-const recoverResult = $("recoverResult");
-const recoverVmkEl = $("recoverVmk");
-const copyRecoverVmkBtn = $("copyRecoverVmk");
+const resultEl = $("result");
+const keyEl = $("hexKey");
+const revealBtn = $("revealKey");
+const copyBtn = $("copyKey");
+const comparison = $("comparison");
 const recoverSecretEl = $("recoverSecret");
-const recoverMatchEl = $("recoverMatch");
 
 // Offscreen HD capture canvas + center-crop rect for portrait phone cameras
 const workCanvas = document.createElement("canvas");
@@ -121,12 +115,16 @@ let torchOn = false;
 
 let activeSlotBytes = null;
 let activeSlotMeta = null;
-let lastEnrolledVmkHex = null;
+// Retain only the first pose of each surface for a same-tab comparison.
+let enrollment = null;
+let displayedKey = null;
+let cameraFrame = 0;
+let guideProgress = 0;
+let mode = "enroll";
 
 // Capture flow state machine:
-//   "idle" | "wait_step" | "pause_subpose" | "pause_step" | "wait_switch" | "busy"
+//   "idle" | "starting" | "wait_step" | "pause_subpose" | "pause_step" | "wait_switch" | "busy"
 let state = "idle";
-let flowKind = null; // "enroll" | "recover"
 let flowSeq = 0;
 let pauseTimerId = null;
 let lastPauseStep = null;
@@ -235,10 +233,6 @@ function say(hint, title) {
   if (title !== undefined) titleEl.textContent = title;
 }
 
-function setReadout(text) {
-  if (readoutEl.textContent !== text) readoutEl.textContent = text;
-}
-
 function setStageCue(text, tone = "") {
   if (!text) {
     stageCueEl.hidden = true;
@@ -253,7 +247,6 @@ function setStageCue(text, tone = "") {
 
 function syncStageChrome() {
   const active = state !== "idle";
-  readoutEl.hidden = active;
   stageBarEl.hidden = state !== "wait_step" && state !== "pause_subpose";
   if (!active) {
     setStageCue("");
@@ -566,38 +559,37 @@ async function runRecover(slotBytes, surfacePools, storyStr) {
 }
 
 function parseSlotHeader(bytes) {
-  if (bytes.length < 14) return null;
+  if (bytes.length < 130 || ![2, 4].includes(bytes[8]) || bytes[9] < 1 || bytes[9] > 8) return null;
   if (new TextDecoder().decode(bytes.slice(0, 8)) !== "PALMRDR2") return null;
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  // PALMRDR2 fixed header, encrypted message and one kind byte per surface.
+  const lockers = dv.getUint16(10, true);
+  const messageSize = dv.getUint32(126, true);
+  const lockerSize = 104 + bytes[9] * (23 * 2 + 2);
+  if (!lockers || lockers > 4096 || messageSize > 65536 ||
+      bytes.length !== 130 + messageSize + bytes[8] * (1 + lockers * lockerSize)) return null;
   return {
     numSurfaces: bytes[8],
     blocks: bytes[9],
-    lockers: dv.getUint16(10, true),
+    lockers,
     poses: bytes[12],
     hasStory: bytes[13] !== 0,
   };
 }
 
-function setActiveSlot(bytes, name, vmkHex = null) {
+function setActiveSlot(bytes, name) {
   const hdr = parseSlotHeader(bytes);
+  activeSlotBytes = hdr ? bytes : null;
+  activeSlotMeta = hdr;
+  recoverStoryEl.value = "";
+  recoverStoryWrap.hidden = !hdr?.hasStory;
+  startRecoverBtn.disabled = !hdr;
   if (!hdr) {
-    slotStatusEl.textContent = `${name} isn't a .palm file from this version.`;
-    return false;
+    slotStatusEl.textContent = "Choose a valid .palm file from this version.";
+    return;
   }
-  activeSlotBytes = bytes;
-  activeSlotMeta = { ...hdr, name };
-  if (vmkHex !== null) lastEnrolledVmkHex = vmkHex;
-
-  const kb = (bytes.length / 1024).toFixed(0);
-  const parts = [
-    hdr.numSurfaces === 4 ? "palms and knuckles" : "palms only",
-    hdr.blocks === 4 ? "strict" : "balanced",
-  ];
-  if (hdr.hasStory) parts.push("needs a passphrase");
-  slotStatusEl.textContent = `${name}, ${kb} KB: ${parts.join(", ")}.`;
-  recoverStoryWrap.hidden = !hdr.hasStory;
-  updateButtons();
-  return true;
+  const surfaces = hdr.numSurfaces === 4 ? "palms and knuckles" : "palms only";
+  slotStatusEl.textContent = `${name} · ${Math.round(bytes.length / 1024)} KB · ${surfaces}`;
 }
 
 // --- Steps (continuous multi-pose per surface: 2 steps desktop, 4 steps mobile) ---
@@ -609,7 +601,7 @@ const TWO_HAND = {
     tiltHint: "Tilt both palms slightly and hold still.",
   },
   knuckles: {
-    label: "Backs",
+    label: "Knuckles",
     cue: "Show backs of both hands",
     hint: "Turn your hands over so your knuckles face the camera.",
     tiltHint: "Tilt your knuckles slightly and hold still.",
@@ -698,16 +690,18 @@ function setProgress(localFrac, label) {
     const fill = pip.querySelector("i");
     if (fill) fill.style.transform = `scaleX(${overall})`;
   }
+  guideProgress = overall;
   stageBarFill.style.transform = `scaleX(${overall})`;
 }
 
-const posesNeeded = () => (panelEnroll.hidden ? 1 : parseInt(enrollPosesEl.value, 10));
+const posesNeeded = () => (mode === "recover" ? 1 : parseInt(enrollPosesEl.value, 10));
 
 function clearTiles() {
   const need = posesNeeded();
   tiles.forEach((t, i) => {
     tileLocked[i] = false;
     t.ctx.clearRect(0, 0, ROI_SIZE, ROI_SIZE);
+    t.imgData.data.fill(0);
     t.el.removeAttribute("data-new");
     t.el.removeAttribute("data-result");
     t.el.removeAttribute("data-hit");
@@ -725,51 +719,80 @@ function captureTile(i, pool) {
   t.el.setAttribute("data-new", "");
 }
 
-// Success: the key settles out of random hex, left to right, and each opened surface rings in turn.
-const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-function revealKey(el, hex) {
-  el.dataset.raw = hex;
-  if (reduceMotion.matches) {
-    el.textContent = formatHexGroups(hex);
-    return;
-  }
-  const t0 = performance.now();
-  const frame = (now) => {
-    const k = Math.min(1, (now - t0) / 900);
-    const settled = Math.round((1 - (1 - k) ** 3) * hex.length);
-    let noise = "";
-    for (let i = settled; i < hex.length; i++) noise += "0123456789abcdef"[(Math.random() * 16) | 0];
-    el.textContent = formatHexGroups(hex.slice(0, settled) + noise);
-    if (k < 1) requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
+const fingerprintCanvas = $("keyFingerprint");
+const fingerprintPlate = createPlate(fingerprintCanvas);
+let copyTimer = 0;
+
+function showFingerprint(digest) {
+  draw(fingerprintPlate.master, sample(digest));
+  fingerprintPlate.present();
+  $("fingerprintCode").textContent = formatHexGroups(toHex(digest.subarray(0, 8)));
 }
 
-function wireCopyButton(btn, keyEl) {
-  let resetId = null;
-  btn.addEventListener("click", async () => {
-    const raw = keyEl.dataset.raw;
-    if (!raw) return;
-    try {
-      await navigator.clipboard.writeText(raw);
-      btn.textContent = "Copied";
-      btn.dataset.copied = "";
-      clearTimeout(resetId);
-      resetId = setTimeout(() => {
-        btn.textContent = "Copy";
-        delete btn.dataset.copied;
-      }, 1600);
-    } catch {
-      btn.textContent = "Failed";
-      clearTimeout(resetId);
-      resetId = setTimeout(() => {
-        btn.textContent = "Copy";
-      }, 1600);
-    }
-  });
+function revealKey(reveal) {
+  revealBtn.textContent = reveal ? "Hide" : "Reveal";
+  revealBtn.setAttribute("aria-expanded", String(reveal));
+  keyEl.hidden = !reveal;
+  keyEl.textContent = reveal ? formatHexGroups(toHex(displayedKey)) : "";
 }
-wireCopyButton(copyEnrollVmkBtn, enrollVmkEl);
-wireCopyButton(copyRecoverVmkBtn, recoverVmkEl);
+
+revealBtn.addEventListener("click", () => revealKey(keyEl.hidden));
+copyBtn.addEventListener("click", async () => {
+  const key = displayedKey;
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(toHex(key));
+    copied = true;
+  } catch {
+    // Manual selection remains available when clipboard permission is denied.
+  }
+  if (key !== displayedKey) return;
+  if (!copied) revealKey(true);
+  copyBtn.textContent = copied ? "Copied" : "Copy manually";
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => { copyBtn.textContent = "Copy"; }, 1600);
+});
+
+function clearResult() {
+  $("fingerprintCode").textContent = "";
+  clearTimeout(copyTimer);
+  displayedKey = null;
+  keyEl.textContent = recoverSecretEl.textContent = "";
+  copyBtn.textContent = "Copy";
+  comparison.open = false;
+  comparison.hidden = true;
+  for (const canvas of [fingerprintCanvas, fingerprintPlate.master, $("originalBits"), $("newBits")]) {
+    canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+  }
+}
+
+function firstReading(surfaces) {
+  const bits = new Uint8Array(surfaces.length * BITS_PER_SURFACE);
+  surfaces.forEach(([pose], i) => bits.set(pose.bits, i * BITS_PER_SURFACE));
+  return bits;
+}
+
+function compareReadings(original, current) {
+  const changes = original.map((bit, i) => bit ^ current[i]);
+  const count = changes.reduce((total, bit) => total + bit, 0);
+  for (const [canvas, bits] of [[$("originalBits"), original], [$("newBits"), current]]) {
+    canvas.width = 40 * 16;
+    canvas.height = bits.length / 40 * 16;
+    const ctx = canvas.getContext("2d");
+    ctx.strokeStyle = BONE;
+    ctx.lineWidth = 2;
+    bits.forEach((bit, i) => {
+      const x = (i % 40) * 16 + 2;
+      const y = Math.floor(i / 40) * 16 + 2;
+      ctx.fillStyle = bit ? BRASS : "#632932";
+      ctx.fillRect(x, y, 12, 12);
+      if (changes[i]) ctx.strokeRect(x, y, 12, 12);
+    });
+  }
+  $("compareLabel").textContent = `Compare readings · ${count} of ${original.length} feature bits changed`;
+  comparison.hidden = false;
+  return count;
+}
 
 function ringTiles(indices) {
   indices.forEach((i, n) => {
@@ -780,12 +803,6 @@ function ringTiles(indices) {
 
 function liveTile(i, roi, active) {
   if (active || !tileLocked[i]) drawGrayRoi(tiles[i], roi);
-}
-
-function updateButtons() {
-  const ready = !!(wasm && handLandmarker) && state === "idle";
-  startEnrollBtn.disabled = !ready;
-  startRecoverBtn.disabled = !(ready && activeSlotBytes);
 }
 
 function updateOptionsMeta() {
@@ -806,35 +823,36 @@ function updateOptionsMeta() {
   recoverOptionsMeta.textContent = recParts.join(" · ");
 }
 
-// The resting screen for the current mode, built from the current options.
+// The presentation can change without modifying the capture state machine.
+function showView(view) {
+  const idle = ["home", "recover", "error", "miss"].includes(view);
+  const done = view === "result";
+  appEl.dataset.view = view;
+  appEl.classList.toggle("is-unlocked", done);
+  tabEnroll.hidden = view === "home" || (!idle && !done);
+  tabRecover.hidden = view !== "home";
+  panelEnroll.hidden = !idle || mode !== "enroll";
+  panelRecover.hidden = !idle || mode !== "recover";
+  cancelBtn.hidden = idle || done;
+  $("resetBtn").hidden = !(idle || done) || !(enrollment || activeSlotBytes);
+  resultEl.hidden = $("fingerprint").hidden = !done;
+  stepsEl.hidden = stepPipsEl.hidden = view !== "scan";
+  eyebrow.textContent = view === "home" ? home.label : mode === "recover" ? "Key recovery" : "Key enrollment";
+  if (view !== "home") titleEl.focus({ preventScroll: true });
+}
+
 function showIdle() {
-  const enroll = !panelEnroll.hidden;
-  const oneHand = isOneHandMode(captureStyleEl);
-  const n = enroll ? parseInt(enrollSurfacesEl.value, 10) : activeSlotMeta?.numSurfaces ?? 4;
-  tiles.forEach((t, i) => (t.el.hidden = i >= n));
-  appEl.classList.remove("is-unlocked");
-  if (enroll) {
-    steps = buildEnrollSteps(oneHand, n, parseInt(enrollPosesEl.value, 10));
-    const what =
-      n === 4
-        ? oneHand
-          ? "Scan one hand at a time: left palm, left knuckles, then the right hand."
-          : "Scan both palms, then the backs of your hands."
-        : oneHand
-          ? "Scan your left palm, then your right."
-          : "Scan both palms.";
-    say(`${what} A random 256-bit key is sealed to them, and nothing leaves this browser.`, "Enroll your hands");
+  if (mode === "enroll") {
+    titleEl.innerHTML = home.title;
+    say(home.hint);
+    showView("home");
   } else {
-    steps = activeSlotBytes ? buildRecoverSteps(oneHand, n) : [];
-    say(
-      activeSlotBytes ? "Show the same hands you enrolled with to get your key back." : "Load a .palm file, or enroll first.",
-      "Recover your key"
-    );
+    say(activeSlotBytes
+      ? "Your .palm file is loaded. Scan the same hands you used to create it."
+      : "Load your .palm file, then scan the same hands you used to create it.", "Recover your key");
+    startRecoverBtn.disabled = !activeSlotBytes;
+    showView("recover");
   }
-  startEnrollBtn.textContent = "Start scan";
-  startRecoverBtn.textContent = "Start scan";
-  downloadSlotBtn.textContent = canNativeShareFile() ? "Save .palm" : "Download .palm";
-  renderSteps(-1);
   syncStageChrome();
   updateOptionsMeta();
 }
@@ -847,7 +865,6 @@ function resetFlow() {
   switchSawClear = false;
   flowSeq += 1;
   state = "idle";
-  flowKind = null;
   stepIdx = 0;
   subPose = 0;
   readySince = null;
@@ -856,30 +873,20 @@ function resetFlow() {
   burstRightRois = [];
   burstSingleRois = [];
   capturedSurfaces = [[], [], [], []];
-  startEnrollBtn.hidden = false;
-  startRecoverBtn.hidden = false;
-  cancelBtn.hidden = true;
-  cancelRecoverBtn.hidden = true;
+  guideProgress = 0;
   syncStageChrome();
-  updateButtons();
-}
-
-function idleAgain() {
-  if (state !== "idle") return;
-  clearTiles();
-  showIdle();
 }
 
 captureStyleEl.addEventListener("change", () => {
   recoverCaptureStyleEl.value = captureStyleEl.value;
-  idleAgain();
+  updateOptionsMeta();
 });
 recoverCaptureStyleEl.addEventListener("change", () => {
   captureStyleEl.value = recoverCaptureStyleEl.value;
-  idleAgain();
+  updateOptionsMeta();
 });
-enrollSurfacesEl.addEventListener("change", idleAgain);
-enrollPosesEl.addEventListener("change", idleAgain);
+enrollSurfacesEl.addEventListener("change", updateOptionsMeta);
+enrollPosesEl.addEventListener("change", updateOptionsMeta);
 enrollBlocksEl.addEventListener("change", updateOptionsMeta);
 enrollStoryEl.addEventListener("input", updateOptionsMeta);
 soundEnabledEl.addEventListener("change", () => {
@@ -892,53 +899,82 @@ recoverSoundEnabledEl.addEventListener("change", () => {
 });
 
 function switchTab(tab) {
-  const isEnroll = tab === "enroll";
-  tabEnroll.setAttribute("aria-selected", String(isEnroll));
-  tabRecover.setAttribute("aria-selected", String(!isEnroll));
-  panelEnroll.hidden = !isEnroll;
-  panelRecover.hidden = isEnroll;
-  enrollResult.hidden = true;
-  recoverResult.hidden = true;
   resetFlow();
+  stopCamera();
+  clearResult();
+  mode = tab;
   clearTiles();
+  for (const options of document.querySelectorAll(".options")) options.open = false;
   showIdle();
 }
 
-tabEnroll.addEventListener("click", () => switchTab("enroll"));
+tabEnroll.addEventListener("click", () => {
+  switchTab("enroll");
+  startEnrollBtn.focus({ preventScroll: true });
+});
 tabRecover.addEventListener("click", () => switchTab("recover"));
 goRecoverBtn.addEventListener("click", () => {
   switchTab("recover");
-  if (!startRecoverBtn.disabled) startRecoverBtn.click();
+  if (activeSlotMeta.hasStory) recoverStoryEl.focus();
+  else beginFlow();
+});
+$("resetBtn").addEventListener("click", () => {
+  enrollment = activeSlotBytes = activeSlotMeta = null;
+  enrollSecretEl.value = enrollStoryEl.value = recoverStoryEl.value = "";
+  recoverStoryWrap.hidden = true;
+  slotStatusEl.textContent = "Drop your .palm file here or choose one.";
+  tabEnroll.click();
 });
 
-function beginFlow(kind) {
+function failFlow(err) {
+  resetFlow();
+  stopCamera();
+  clearTiles();
+  showView("error");
+  const messages = {
+    NotAllowedError: "Allow camera access in your browser settings and try again.",
+    NotFoundError: "Connect a camera and try again.",
+    NotReadableError: "Close other apps using your camera and try again.",
+  };
+  say(messages[err.name] || err.message, "Couldn’t start scan");
+}
+
+async function beginFlow() {
+  if (state !== "idle") return;
   primeAudio();
   resetFlow();
+  clearResult();
   clearTiles();
-  appEl.classList.remove("is-unlocked");
-  flowKind = kind;
-  state = "wait_step";
-  (kind === "enroll" ? enrollResult : recoverResult).hidden = true;
-  (kind === "enroll" ? startEnrollBtn : startRecoverBtn).hidden = true;
-  (kind === "enroll" ? cancelBtn : cancelRecoverBtn).hidden = false;
-  renderSteps(0);
-  say(stepHint(steps[0]), steps[0].label);
-  setStageCue(stepCue(steps[0]));
-  syncStageChrome();
-  if (IS_MOBILE && window.scrollY > 12) {
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  const seq = flowSeq;
+  state = "starting";
+  const enroll = mode === "enroll";
+  const n = enroll ? Number(enrollSurfacesEl.value) : activeSlotMeta.numSurfaces;
+  tiles.forEach((tile, i) => { tile.el.hidden = i >= n; });
+  steps = enroll
+    ? buildEnrollSteps(isOneHandMode(captureStyleEl), n, Number(enrollPosesEl.value))
+    : buildRecoverSteps(isOneHandMode(recoverCaptureStyleEl), n);
+  showView("starting");
+  say("Allow camera access to scan. Your images stay in this browser.", "Preparing camera");
+  window.scrollTo({ top: 0, behavior: "instant" });
+  try {
+    await Promise.all([startCamera(false, seq).then(() => {
+      if (seq === flowSeq) say("Camera ready. Loading the hand tracker…");
+    }), prepareScanner()]);
+    if (seq !== flowSeq) return;
+    state = "wait_step";
+    renderSteps(0);
+    say(stepHint(steps[0]), steps[0].label);
+    setStageCue(stepCue(steps[0]));
+    syncStageChrome();
+    showView("scan");
+    refreshCameraCount(seq);
+    tick();
+  } catch (err) {
+    if (seq === flowSeq) failFlow(err);
   }
 }
 
-startEnrollBtn.addEventListener("click", () => {
-  steps = buildEnrollSteps(
-    isOneHandMode(captureStyleEl),
-    parseInt(enrollSurfacesEl.value, 10),
-    parseInt(enrollPosesEl.value, 10)
-  );
-  beginFlow("enroll");
-});
-
+startEnrollBtn.addEventListener("click", beginFlow);
 startRecoverBtn.addEventListener("click", () => {
   if (!activeSlotBytes || !activeSlotMeta) return;
   if (activeSlotMeta.hasStory && !recoverStoryEl.value.trim()) {
@@ -946,24 +982,15 @@ startRecoverBtn.addEventListener("click", () => {
     say("Enter the passphrase you set when you enrolled.");
     return;
   }
-  steps = buildRecoverSteps(isOneHandMode(recoverCaptureStyleEl), activeSlotMeta.numSurfaces);
-  beginFlow("recover");
+  beginFlow();
 });
-
 recoverStoryEl.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !startRecoverBtn.disabled) {
-    e.preventDefault();
-    startRecoverBtn.click();
-  }
+  if (e.key === "Enter" && !startRecoverBtn.disabled) startRecoverBtn.click();
 });
-
-function cancelCapture() {
-  resetFlow();
-  clearTiles();
-  showIdle();
-}
-cancelBtn.addEventListener("click", cancelCapture);
-cancelRecoverBtn.addEventListener("click", cancelCapture);
+cancelBtn.addEventListener("click", () => switchTab(mode));
+window.addEventListener("pagehide", () => {
+  if (state !== "idle") switchTab(mode);
+});
 
 downloadSlotBtn.addEventListener("click", async () => {
   if (!activeSlotBytes) return;
@@ -987,13 +1014,20 @@ downloadSlotBtn.addEventListener("click", async () => {
 });
 
 async function loadSlotFile(file) {
-  if (!file) return;
-  const buf = new Uint8Array(await file.arrayBuffer());
-  if (setActiveSlot(buf, file.name)) {
-    lastEnrolledVmkHex = null;
-    recoverResult.hidden = true;
-    idleAgain();
+  if (!file || state !== "idle") return;
+  const seq = ++flowSeq;
+  startRecoverBtn.disabled = true;
+  try {
+    // The largest supported PALMRDR2 envelope is less than 8 MiB.
+    const bytes = file.size > 8 * 1024 * 1024 ? new Uint8Array() : new Uint8Array(await file.arrayBuffer());
+    if (seq !== flowSeq) return;
+    setActiveSlot(bytes, file.name);
+  } catch {
+    if (seq !== flowSeq) return;
+    setActiveSlot(new Uint8Array(), file.name);
   }
+  clearTiles();
+  showIdle();
 }
 
 loadSlotBtn.addEventListener("click", () => slotFileInput.click());
@@ -1018,14 +1052,22 @@ slotDropzone.addEventListener("drop", async (e) => {
 });
 
 flipCamBtn.addEventListener("click", async () => {
+  const seq = flowSeq;
   const prev = facingMode;
+  flipCamBtn.disabled = true;
   facingMode = facingMode === "user" ? "environment" : "user";
   try {
-    await startCamera(true);
-  } catch (err) {
-    console.warn("Could not switch camera:", err);
+    await startCamera(true, seq);
+  } catch {
+    if (seq !== flowSeq || state === "busy") return;
     facingMode = prev;
-    await startCamera(false);
+    try {
+      await startCamera(false, seq);
+    } catch (err) {
+      if (seq === flowSeq) failFlow(err);
+    }
+  } finally {
+    flipCamBtn.disabled = false;
   }
 });
 
@@ -1084,7 +1126,7 @@ const KNUCKLE_MARKS = new Path2D(
   "M16.8 23.2Q17.6 22.4 18.4 23.2M21.0 22.8Q21.8 22.0 22.6 22.8M25.2 23.2Q26.0 22.4 26.8 23.2M29.2 24.0Q30.0 23.2 30.8 24.0"
 );
 
-function drawHandGuide(cx, cy, targetH, hand, side, { locked = false, idle = false, tiltDeg = 0 } = {}) {
+function drawHandGuide(cx, cy, targetH, hand, side, { locked = false, tiltDeg = 0 } = {}) {
   const displayW = stageCanvas.clientWidth || stageCanvas.width;
   const pxScale = Math.max(1, stageCanvas.width / displayW);
   const s = targetH / 30;
@@ -1092,6 +1134,21 @@ function drawHandGuide(cx, cy, targetH, hand, side, { locked = false, idle = fal
 
   stageCtx.save();
   stageCtx.translate(cx, cy);
+  if (state === "wait_step" || state === "pause_subpose") {
+    const radius = Math.min(targetH * 0.6, stageCanvas.width * (steps[stepIdx].mode === "one" ? 0.46 : 0.21));
+    stageCtx.lineWidth = pxScale;
+    stageCtx.strokeStyle = "rgba(234,202,146,.55)";
+    stageCtx.beginPath();
+    stageCtx.arc(0, 0, radius, 0, Math.PI * 2);
+    stageCtx.stroke();
+    if (guideProgress > 0) {
+      stageCtx.lineWidth = 3 * pxScale;
+      stageCtx.strokeStyle = "#f4d18a";
+      stageCtx.beginPath();
+      stageCtx.arc(0, 0, radius, -Math.PI / 2, Math.PI * (guideProgress * 2 - 0.5));
+      stageCtx.stroke();
+    }
+  }
   if (tiltDeg) stageCtx.rotate((tiltDeg * Math.PI) / 180);
   stageCtx.scale(mirrorX * s, s);
   stageCtx.translate(-21.5, -25.5);
@@ -1101,20 +1158,11 @@ function drawHandGuide(cx, cy, targetH, hand, side, { locked = false, idle = fal
   stageCtx.shadowColor = "rgba(30, 7, 11, 0.85)";
   stageCtx.shadowBlur = 4 * pxScale;
 
-  // Clear guide on idle & searching; fades gently once the real hand locks on
-  stageCtx.strokeStyle = locked
-    ? "rgba(201, 168, 102, 0.25)"
-    : idle
-      ? "rgba(232, 223, 207, 0.42)"
-      : "rgba(232, 223, 207, 0.62)";
+  stageCtx.strokeStyle = locked ? "rgba(201,168,102,.25)" : "rgba(234,202,146,.92)";
   stageCtx.lineWidth = (1.85 * pxScale) / s;
   stageCtx.stroke(HAND_OUTLINE);
 
-  stageCtx.strokeStyle = locked
-    ? "rgba(201, 168, 102, 0.22)"
-    : idle
-      ? "rgba(201, 168, 102, 0.58)"
-      : "rgba(201, 168, 102, 0.82)";
+  stageCtx.strokeStyle = locked ? "rgba(201,168,102,.22)" : BRASS;
   stageCtx.lineWidth = (1.3 * pxScale) / s;
   stageCtx.stroke(side === "knuckles" ? KNUCKLE_MARKS : PALM_CREASES);
   stageCtx.restore();
@@ -1148,8 +1196,8 @@ function drawOverlay(det, label, color) {
 }
 
 function tick() {
-  requestAnimationFrame(tick);
-  if (!video.videoWidth || !wasm || !handLandmarker) return;
+  cameraFrame = requestAnimationFrame(tick);
+  if (!stream || video.readyState < 2 || !video.videoWidth) return;
   if (video.currentTime === lastVideoTime) return;
   lastVideoTime = video.currentTime;
 
@@ -1167,7 +1215,16 @@ function tick() {
 
   stageCtx.drawImage(workCanvas, 0, 0, stageCanvas.width, stageCanvas.height);
 
-  const res = handLandmarker.detectForVideo(workCanvas, performance.now());
+  let res;
+  try {
+    res = handLandmarker.detectForVideo(workCanvas, performance.now());
+  } catch {
+    handLandmarker.close();
+    handLandmarker = null;
+    scannerReady = null;
+    failFlow(new Error("Tracking stopped. Restart the scan to reload the hand tracker."));
+    return;
+  }
   const lms = res.landmarks || [];
 
   // Smart hand-switch gate: wait until the previous hand actually leaves frame (or 3.5s safety cap)
@@ -1252,8 +1309,6 @@ function tickOneHand(lms, w, h, activeStep) {
     orientOk = det.cross * exp > 0;
   }
 
-  setReadout(!det ? "no hand in view" : !activeStep ? "hand in view" : orientOk ? want : "wrong side");
-
   const idx = activeStep ? activeStep.surfaceIdx : 0;
   if (det) liveTile(idx, det.roi, !!activeStep);
 
@@ -1276,11 +1331,6 @@ function tickOneHand(lms, w, h, activeStep) {
       locked: !!(det && det.okSize && orientOk),
       tiltDeg: subPose > 0 ? 16 : 0,
     });
-  } else if (state === "idle") {
-    drawHandGuide(w * 0.5, h * 0.46, Math.min(w, h) * 0.60, "left", "palms", {
-      idle: true,
-      locked: !!(det && det.okSize),
-    });
   }
   if (det) {
     drawOverlay(det, want, isCapturing ? BONE : det.okSize && orientOk ? BRASS : MUTED);
@@ -1291,16 +1341,13 @@ function tickOneHand(lms, w, h, activeStep) {
   const now = performance.now();
   const holdMs = 900;
 
-  if (burstSingleRois.length > 0) {
-    if (det && orientOk) {
-      burstSingleRois.push(det.roi);
-      burstProgress(burstSingleRois.length);
-      if (burstSingleRois.length >= BURST_FRAMES) {
-        onOneHandBurstComplete(activeStep);
-      }
-    }
+  if (burstSingleRois.length > 0 && det && orientOk) {
+    burstSingleRois.push(det.roi);
+    burstProgress(burstSingleRois.length);
+    if (burstSingleRois.length >= BURST_FRAMES) onOneHandBurstComplete(activeStep);
     return;
   }
+  if (burstSingleRois.length) burstSingleRois = [];
 
   if (det && det.okSize && orientOk && steady) {
     if (readySince === null) readySince = now;
@@ -1359,14 +1406,6 @@ function tickTwoHands(lms, w, h, activeStep) {
   const detectedSide = leftLm && rightLm ? detectTwoHandOrientation(leftLm, rightLm, w, h) : "none";
   const renderMode = activeStep ? activeStep.side : detectedSide === "knuckles" ? "knuckles" : "palms";
 
-  setReadout(
-    detectedSide === "palms" ? "two palms"
-    : detectedSide === "knuckles" ? "two hands, backs"
-    : detectedSide === "mixed" ? "turn both hands the same way"
-    : leftLm || rightLm ? "one hand in view"
-    : "no hands in view"
-  );
-
   let leftDet = null, rightDet = null;
   if (leftLm || rightLm) {
     const rgbaPtr = uploadFrameToWasm(workCtx.getImageData(0, 0, w, h).data);
@@ -1410,17 +1449,6 @@ function tickTwoHands(lms, w, h, activeStep) {
       locked: !!(rightDet && rightDet.okSize && orientationOk),
       tiltDeg: tilt,
     });
-  } else if (state === "idle") {
-    const gh = Math.min(w, h) * 0.58;
-    const side = detectedSide === "knuckles" ? "knuckles" : "palms";
-    drawHandGuide(w * 0.28, h * 0.46, gh, "left", side, {
-      idle: true,
-      locked: !!(leftDet && leftDet.okSize),
-    });
-    drawHandGuide(w * 0.72, h * 0.46, gh, "right", side, {
-      idle: true,
-      locked: !!(rightDet && rightDet.okSize),
-    });
   }
 
   if (leftDet) {
@@ -1435,16 +1463,16 @@ function tickTwoHands(lms, w, h, activeStep) {
   const now = performance.now();
   const holdMs = 1150;
 
-  if (burstLeftRois.length > 0) {
-    if (leftDet && rightDet && orientationOk) {
-      burstLeftRois.push(leftDet.roi);
-      burstRightRois.push(rightDet.roi);
-      burstProgress(burstLeftRois.length);
-      if (burstLeftRois.length >= BURST_FRAMES) {
-        onTwoHandBurstComplete(activeStep);
-      }
-    }
+  if (burstLeftRois.length > 0 && leftDet && rightDet && orientationOk) {
+    burstLeftRois.push(leftDet.roi);
+    burstRightRois.push(rightDet.roi);
+    burstProgress(burstLeftRois.length);
+    if (burstLeftRois.length >= BURST_FRAMES) onTwoHandBurstComplete(activeStep);
     return;
+  }
+  if (burstLeftRois.length) {
+    burstLeftRois = [];
+    burstRightRois = [];
   }
 
   if (bothReady) {
@@ -1534,6 +1562,8 @@ function advanceStep(completedStep) {
 
   subPose = 0;
   stepIdx += 1;
+  guideProgress = 0;
+  stageBarFill.style.transform = "scaleX(0)";
   if (stepIdx < steps.length) {
     const nextStep = steps[stepIdx];
     const switchedHand = nextStep.hand && completedStep.hand && nextStep.hand !== completedStep.hand;
@@ -1582,110 +1612,117 @@ function formatList(items) {
 
 async function finishFlow() {
   const seq = flowSeq;
+  const enroll = mode === "enroll";
+  const n = enroll ? Number(enrollSurfacesEl.value) : activeSlotMeta.numSurfaces;
+  const surfaces = capturedSurfaces.slice(0, n);
+  const reading = firstReading(surfaces);
   state = "busy";
+  stopCamera();
   renderSteps(steps.length);
   syncStageChrome();
+  showView("busy");
+  say(enroll ? "Binding a random 256-bit key to these readings." : "Checking your readings against the .palm file.",
+    enroll ? "Creating your key" : "Checking your hands");
 
-  if (flowKind === "enroll") {
-    const numSurfaces = parseInt(enrollSurfacesEl.value, 10);
-    const blocks = parseInt(enrollBlocksEl.value, 10);
-    const surfacePoses = capturedSurfaces.slice(0, numSurfaces);
-    say("Locking a random 256-bit key to your scans.", "Sealing your key");
-    setStageCue("Sealing your key…", "ready");
-    try {
-      const { slotBytes, vmk, ms } = await runEnroll(
-        surfacePoses, blocks, LOCKERS, enrollStoryEl.value, enrollSecretEl.value
-      );
-      if (seq !== flowSeq) return;
-      const vmkHex = toHex(vmk);
-      const fname = numSurfaces === 4 ? "full-hands.palm" : "dual-palms.palm";
-      resetFlow();
-      setActiveSlot(slotBytes, fname, vmkHex);
-      revealKey(enrollVmkEl, vmkHex);
-      ringTiles([0, 1, 2, 3].slice(0, numSurfaces));
-      playUnlock();
-      enrollMeta.textContent = `Sealed in ${ms.toFixed(0)} ms. The .palm file is ${(slotBytes.length / 1024).toFixed(0)} KB.`;
-      enrollResult.hidden = false;
-      startEnrollBtn.textContent = "Scan again";
-      appEl.classList.add("is-unlocked");
-      say("Save the .palm file and keep it. With it, your hands are the only way back to this key.", "Your key is sealed");
-    } catch (err) {
-      if (seq !== flowSeq) return;
-      console.error(err);
-      resetFlow();
-      say(err.message, "Couldn't seal the key");
-    }
-  } else if (flowKind === "recover") {
-    const numSurfaces = activeSlotMeta.numSurfaces;
-    const pools = capturedSurfaces.slice(0, numSurfaces).map((arr) => arr[0]);
-    say("Trying the lockers in your .palm file.", "Checking your hands");
-    setStageCue("Checking lockers…", "ready");
-    try {
-      const res = await runRecover(activeSlotBytes, pools, recoverStoryEl.value);
-      if (seq !== flowSeq) return;
-      resetFlow();
-      startRecoverBtn.textContent = "Scan again";
-
-      let totalChecks = 0;
-      const missed = [];
-      for (let s = 0; s < numSurfaces; s++) {
-        const hit = (res.matchedMask & (1 << s)) !== 0;
-        totalChecks += res.checks[s];
-        tiles[s].el.dataset.result = hit ? "ok" : "miss";
-        tiles[s].status.textContent = hit ? "matched" : "no match";
-        if (!hit) missed.push(SURFACE_NAMES[s]);
+  try {
+    const res = enroll
+      ? await runEnroll(surfaces, Number(enrollBlocksEl.value), LOCKERS, enrollStoryEl.value, enrollSecretEl.value)
+      : await runRecover(activeSlotBytes, surfaces.map(([pose]) => pose), recoverStoryEl.value);
+    if (seq !== flowSeq) return;
+    const missed = [];
+    if (!enroll) {
+      for (let i = 0; i < n; i++) {
+        const hit = (res.matchedMask & (1 << i)) !== 0;
+        tiles[i].el.dataset.result = hit ? "ok" : "miss";
+        tiles[i].status.textContent = hit ? "matched" : "no match";
+        if (!hit) missed.push(SURFACE_NAMES[i]);
       }
+      if (!res.ok) {
+        resetFlow();
+        showView("miss");
+        if (res.invalid) {
+          say("The .palm file is damaged or from another version. Choose another file.", "Couldn’t read file");
+        } else if (!missed.length) {
+          say("The file could not be verified. Try a different copy.", "Recovery failed");
+        } else {
+          const hint = activeSlotMeta.hasStory ? "Check your passphrase and try again in even light." : "Try again in even light with your hands flat.";
+          const reason = missed.length === n ? "No surfaces matched." : `${formatList(missed)} didn’t match.`;
+          say(`${reason} ${hint}`, "Try another scan");
+        }
+        return;
+      }
+    }
 
-      if (res.ok) {
-        const vmkHex = toHex(res.vmk);
-        revealKey(recoverVmkEl, vmkHex);
-        ringTiles([0, 1, 2, 3].filter((s) => tiles[s].el.dataset.result === "ok"));
-        playUnlock();
-        recoverSecretEl.textContent = res.secretText;
-        recoverSecretEl.hidden = !res.secretText;
-        recoverMatchEl.textContent = !lastEnrolledVmkHex
-          ? ""
-          : vmkHex === lastEnrolledVmkHex
-            ? "Identical to the key you just enrolled, byte for byte."
-            : "A valid key, from a different enrollment.";
-        recoverResult.hidden = false;
-        appEl.classList.add("is-unlocked");
-        say(`Opened in ${res.ms.toFixed(0)} ms after ${totalChecks.toLocaleString()} checks.`, "Key recovered");
-      } else if (res.invalid) {
-        say("The .palm file is damaged or from another version.", "Couldn't read this file");
-      } else if (missed.length > 0 && missed.length < numSurfaces) {
-        say(
-          `${formatList(missed)} didn't match after ${totalChecks.toLocaleString()} checks. Try holding ${missed.length === 1 ? "it" : "them"} flatter in even light.`,
-          "Almost matched"
-        );
+    const fingerprint = new Uint8Array(await crypto.subtle.digest("SHA-256", res.vmk));
+    if (seq !== flowSeq) return;
+    resetFlow();
+    if (enroll) {
+      setActiveSlot(res.slotBytes, n === 4 ? "full-hands.palm" : "dual-palms.palm");
+      enrollment = { file: res.slotBytes, reading, vmk: res.vmk };
+      enrollStoryEl.value = enrollSecretEl.value = "";
+      say("Your .palm file holds the encrypted key and recovery data. Keep it private. To test recovery, scan again" +
+        (activeSlotMeta.hasStory ? " with your passphrase." : "."), "Your key is ready");
+      $("resultMeta").textContent = `Bound in ${res.ms.toFixed(0)} ms · ${Math.round(res.slotBytes.length / 1024)} KB file`;
+    } else {
+      recoverStoryEl.value = "";
+      const sameFile = enrollment && enrollment.file.length === activeSlotBytes.length &&
+        (enrollment.file === activeSlotBytes || enrollment.file.every((b, i) => b === activeSlotBytes[i]));
+      if (sameFile) {
+        const changes = compareReadings(enrollment.reading, reading);
+        const identical = res.vmk.every((b, i) => b === enrollment.vmk[i]);
+        say(`${changes} of ${reading.length} feature bits changed. ` +
+          (identical ? "All 256 key bits match the first scan." : "The key differs from the first scan."),
+          identical ? "Same key recovered" : "Different key");
       } else {
-        say(
-          `No locker opened after ${totalChecks.toLocaleString()} checks. Try again in even light, holding your hands as you did when you enrolled.`,
-          "Your hands didn't match"
-        );
+        say("All required surfaces matched. This file has no enrollment reading in this tab to compare.", "Key recovered");
       }
-    } catch (err) {
-      if (seq !== flowSeq) return;
-      console.error(err);
-      resetFlow();
-      say(err.message, "Recovery failed");
+      recoverSecretEl.textContent = res.secretText;
+      $("resultMeta").textContent = `Recovered in ${res.ms.toFixed(0)} ms · ${res.checks.reduce((a, b) => a + b, 0).toLocaleString()} checks`;
     }
+    displayedKey = res.vmk;
+    recoverSecretEl.hidden = enroll || !res.secretText;
+    downloadSlotBtn.textContent = canNativeShareFile() ? "Save .palm" : "Download .palm";
+    goRecoverBtn.textContent = enroll ? "Test recovery" : "Scan again";
+    showView("result");
+    revealKey(false);
+    showFingerprint(fingerprint);
+    ringTiles(Array.from({ length: n }, (_, i) => i));
+    playUnlock();
+  } catch (err) {
+    if (seq !== flowSeq) return;
+    resetFlow();
+    showView("error");
+    say(err.message, enroll ? "Couldn’t create key" : "Recovery failed");
   }
 }
 
-// --- Bootstrapping ---
-async function refreshCameraCount() {
+async function refreshCameraCount(seq) {
   try {
     const devices = await navigator.mediaDevices.enumerateDevices();
-    const cams = devices.filter((d) => d.kind === "videoinput");
-    flipCamBtn.hidden = cams.length < 2;
+    if (seq === flowSeq) flipCamBtn.hidden = devices.filter((d) => d.kind === "videoinput").length < 2;
   } catch {
-    flipCamBtn.hidden = true;
+    if (seq === flowSeq) flipCamBtn.hidden = true;
   }
 }
 
-async function startCamera(exactFacing = false) {
-  if (stream) stream.getTracks().forEach((t) => t.stop());
+function stopCamera() {
+  cancelAnimationFrame(cameraFrame);
+  stream?.getTracks().forEach((track) => track.stop());
+  stream = null;
+  video.srcObject = null;
+  stageCtx.clearRect(0, 0, stageCanvas.width, stageCanvas.height);
+  workCtx.clearRect(0, 0, workCanvas.width, workCanvas.height);
+  lastVideoTime = -1;
+  flipCamBtn.hidden = torchBtn.hidden = true;
+  setStageCue("");
+}
+
+async function startCamera(exactFacing, seq) {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("Use a browser with camera support over HTTPS or localhost.");
+  }
+  stream?.getTracks().forEach((track) => track.stop());
+  stream = null;
   torchOn = false;
   torchBtn.hidden = true;
   torchBtn.setAttribute("aria-pressed", "false");
@@ -1695,7 +1732,12 @@ async function startCamera(exactFacing = false) {
     width: { ideal: 1280 },
     height: { ideal: 720 },
   };
-  stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraint, audio: false });
+  const requested = await navigator.mediaDevices.getUserMedia({ video: videoConstraint, audio: false });
+  if (seq !== flowSeq || state === "busy") {
+    requested.getTracks().forEach((track) => track.stop());
+    return;
+  }
+  stream = requested;
   const track = stream.getVideoTracks()[0];
   const actualFacing = track?.getSettings?.().facingMode;
   if (actualFacing === "user" || actualFacing === "environment") {
@@ -1706,60 +1748,56 @@ async function startCamera(exactFacing = false) {
     torchBtn.hidden = false;
   }
   video.srcObject = stream;
+  track.addEventListener("ended", () => {
+    if (requested === stream) failFlow(new Error("Camera disconnected. Reconnect it and try again."));
+  });
   await video.play();
+  if (seq !== flowSeq) return;
   videoCrop.rawW = 0;
   videoCrop.rawH = 0;
   syncVideoGeometry();
 }
 
-async function init() {
-  clearTiles();
-  showIdle();
-  setReadout("starting camera, loading hand model");
-
-  const wasmPromise = (async () => {
-    const resp = await fetch(WASM_URL);
-    if (!resp.ok) throw new Error(`HTTP ${resp.status} loading palm_reader.wasm`);
-    const bytes = await resp.arrayBuffer();
-    const { instance } = await WebAssembly.instantiate(bytes, {});
-    wasm = instance.exports;
-  })();
-
-  const workerPromise = initWorker();
-
-  const mpPromise = (async () => {
-    const vision = await FilesetResolver.forVisionTasks(
-      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
-    );
-    handLandmarker = await HandLandmarker.createFromOptions(vision, {
-      baseOptions: {
-        modelAssetPath:
-          "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
-        delegate: "GPU",
-      },
-      runningMode: "VIDEO",
-      numHands: 2,
-      minHandDetectionConfidence: 0.45,
-      minHandPresenceConfidence: 0.45,
-      minTrackingConfidence: 0.45,
+// Load tracking and cryptography on demand. A canceled scan can reuse the
+// in-flight initialization, but never its camera stream.
+let scannerReady = null;
+function prepareScanner() {
+  if (!scannerReady) {
+    scannerReady = loadScanner().catch((err) => {
+      scannerReady = null;
+      console.error(err);
+      throw new Error("Couldn’t load the scanner. Check your connection and try again.");
     });
-  })();
-
-  const camPromise = startCamera(false).then(() => refreshCameraCount());
-
-  try {
-    await Promise.all([wasmPromise, workerPromise, mpPromise, camPromise]);
-    updateButtons();
-    setReadout("ready");
-    requestAnimationFrame(tick);
-  } catch (err) {
-    console.error(err);
-    setReadout("not running");
-    say(
-      err.name === "NotAllowedError" ? "Allow camera access for this page, then reload." : err.message,
-      "Couldn't start"
-    );
   }
+  return scannerReady;
 }
 
-init();
+async function loadScanner() {
+  const { FilesetResolver, HandLandmarker } = await import(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/+esm"
+  );
+  if (!wasm) {
+    const resp = await fetch(WASM_URL);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status} loading palm_reader.wasm`);
+    const { instance } = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
+    wasm = instance.exports;
+    await initWorker();
+  }
+  const vision = await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
+  );
+  handLandmarker = await HandLandmarker.createFromOptions(vision, {
+    baseOptions: {
+      modelAssetPath:
+        "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+      delegate: "GPU",
+    },
+    runningMode: "VIDEO",
+    numHands: 2,
+    minHandDetectionConfidence: 0.45,
+    minHandPresenceConfidence: 0.45,
+    minTrackingConfidence: 0.45,
+  });
+}
+
+showIdle();

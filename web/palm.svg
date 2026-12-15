@@ -1,0 +1,46 @@
+<svg viewBox="0 0 620 544" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#d9b576" stroke-linecap="round" stroke-linejoin="round">
+<style>
+  @media (prefers-reduced-motion: no-preference) {
+    #dial { animation: spin 120s linear infinite; }
+    #outline { animation: draw 900ms cubic-bezier(.77,0,.175,1) both; }
+    #detail { animation: appear 400ms ease-out 700ms both; }
+  }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  @keyframes draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+  @keyframes appear { from { opacity: 0; } }
+</style>
+<defs>
+<path id="star" d="M0 -12Q1 -1 8 0Q1 1 0 12Q-1 1 -8 0Q-1 -1 0 -12" fill="#ebcc92" stroke="none"/>
+<path id="corner" d="M19 48V19H48M25 36V25H36" opacity=".75"/>
+<pattern id="hatch" width="4" height="4" patternTransform="rotate(38)" patternUnits="userSpaceOnUse"><path d="M0 0V4" stroke-width="1.2"/></pattern>
+</defs>
+<use href="#corner"/><use href="#corner" transform="translate(620) scale(-1 1)"/><use href="#corner" transform="translate(0 544) scale(1 -1)"/><use href="#corner" transform="translate(620 544) scale(-1 -1)"/>
+<g transform="translate(310,267)">
+<g stroke-width=".7" opacity=".63">
+<circle r="209"/><circle r="203" stroke-width="5" stroke-dasharray=".65 5.25"/><circle r="194"/>
+<circle r="162" stroke-dasharray="1 6"/><circle r="125" opacity=".4"/>
+<path d="M-240 0H240M0 -234V222M-153 -153L153 153M153 -153L-153 153" opacity=".56"/>
+<g id="dial" stroke-linecap="butt">
+  <circle r="215.5" pathLength="72" stroke-width="3" stroke-dasharray=".04 .96"/>
+  <circle r="219.5" pathLength="12" stroke-width="11" stroke-dasharray=".007 .993"/>
+</g>
+</g>
+<use href="#star" x="-209"/><use href="#star" x="209"/><use href="#star" y="-209"/>
+<use href="#star" x="-136" y="-67"/><use href="#star" x="113" y="77"/><use href="#star" transform="translate(142 -98) scale(.65)"/>
+<use href="#star" transform="translate(-125 95) scale(.55)"/>
+<g fill="#efcf92"><circle cx="-152" cy="28" r="1.4"/><circle cx="158" cy="39" r="1.4"/><circle cx="-97" cy="-131" r="1.5"/><circle cx="97" cy="-148" r="1.5"/></g>
+</g>
+<g stroke="#efd69e" stroke-width="1.5">
+<path id="outline" pathLength="1" fill="#301015" d="M276 459C278 427 272 413 253 393Q233 372 222 346L200 299C193 283 185 275 173 264C163 253 171 242 185 244C202 246 215 263 227 279C238 294 247 289 246 273L231 146C229 121 254 117 259 139L280 232Q284 243 286 232L283 106C283 82 311 81 313 105L322 229Q324 238 327 228L342 129C346 104 372 109 370 133L362 241Q363 251 367 244L395 181C404 160 426 169 421 190L399 264C393 285 397 321 392 347C385 385 363 406 365 423L369 459Q323 471 276 459Z"/>
+<g id="detail">
+<path fill="url(#hatch)" stroke="none" opacity=".75" d="M170 250Q181 258 198 276Q216 298 235 342Q252 381 282 395L305 414L289 414L286 459L276 459C278 427 272 413 253 393Q233 372 222 346L200 299Q191 278 173 264ZM231 142L248 273L261 253Q248 242 231 142M284 102L286 232L298 242ZM342 129L327 242L338 238ZM396 181L366 246L371 260ZM393 307Q376 384 349 407L360 461L369 459L365 423Q366 412 381 380Q396 350 393 307"/>
+<g stroke-width="1" opacity=".8">
+<path d="M236 169Q245 172 256 166M240 174L250 173M243 212Q259 216 268 207M249 218L258 216M288 139Q298 143 311 138M291 145L304 144M291 188Q304 194 314 187M296 195L306 196M342 165Q353 170 363 168M344 172L354 174M336 202Q352 209 361 206M341 211L352 212M391 207L407 214M382 230Q389 237 398 236M201 280Q209 276 213 269M255 250Q267 251 274 245M292 242Q306 247 317 241M331 244Q346 250 356 245M368 263L383 270"/>
+<path d="M266 291Q295 287 313 272M299 330Q312 353 306 382M336 340Q344 379 325 417M369 305Q357 327 359 348M281 422Q321 432 359 419M281 430Q327 438 357 427M288 447Q306 445 322 448M277 385Q270 363 252 351M328 274L341 262M364 324L376 317"/>
+</g>
+<path stroke="#eec06f" stroke-width="2" d="M275 263Q321 290 385 281M253 289C288 299 331 295 371 332M253 289Q319 341 296 404"/>
+<g fill="#efc981" stroke="none"><circle cx="275" cy="263" r="3"/><circle cx="385" cy="281" r="3"/><circle cx="253" cy="289" r="3"/><circle cx="371" cy="332" r="3"/><circle cx="296" cy="404" r="3"/></g>
+<g transform="translate(329 348)" stroke="#e8bf75"><circle r="23" stroke-width=".85"/><circle r="27" stroke-dasharray=".5 4.21" stroke-width="2"/><path fill="#e8bf75" d="M-2 -1A6 6 0 1 1 2 -1L5 11H-5Z"/></g>
+</g>
+</g>
+</svg>

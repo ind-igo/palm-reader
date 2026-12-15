@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Fingerprint studies · Palm Reader</title>
+    <link rel="icon" href="../favicon.svg">
+    <link rel="stylesheet" href="../style.css">
+    <link rel="stylesheet" href="./study.css">
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="../"><img src="../favicon.svg" alt="" width="40" height="40">Palm Reader</a>
+      <a href="../">Back to reader ↗</a>
+    </header>
+    <main>
+      <section class="toolbar" aria-label="Preview controls">
+        <h1>Key <em>fingerprints</em></h1>
+        <div class="pager">
+          <button id="replay">Preview reveal</button>
+          <button id="previous" aria-label="Previous sample" title="Previous sample (←)">←</button>
+          <span id="counter" aria-live="polite"></span>
+          <button id="next" aria-label="Next sample" title="Next sample (→)">→</button>
+        </div>
+      </section>
+      <section id="designs" aria-label="Three renderings of the selected sample">
+        <button class="design"><span class="plate"><canvas></canvas><span class="palm"></span></span><span>Engraving</span></button>
+        <button class="design"><span class="plate"><canvas></canvas><span class="palm"></span></span><span>Stained glass</span></button>
+        <button class="design"><span class="plate"><canvas></canvas><span class="palm"></span></span><span>Guilloché</span></button>
+      </section>
+      <div class="originals">
+        <div class="label">Original <span id="code"></span></div>
+        <div id="samples" role="group" aria-label="Select a sample by its original fingerprint"></div>
+      </div>
+      <div class="footnote">
+        <span>Each design uses the same sample hash.</span>
+        <span id="help">Select a design to enlarge it.</span>
+      </div>
+    </main>
+    <script type="module" src="./study.js?v=3"></script>
+  </body>
+</html>

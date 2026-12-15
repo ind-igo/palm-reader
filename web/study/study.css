@@ -1,0 +1,60 @@
+body { width: min(92%, 1280px); margin: 0 auto 42px; }
+.top > a:last-child { color: var(--brass); font-size: 14px; }
+.toolbar, .originals, .footnote, .pager, #samples { display:flex; justify-content:space-between; align-items:center; gap:16px; }
+.toolbar { padding: clamp(26px,4vw,52px) 0 28px; }
+h1 { font-size:clamp(36px,4vw,54px); }
+.pager, .label, .footnote { font:12px/1.6 var(--mono); color: var(--text-2); }
+.pager button { width:44px; height:44px; font:22px/1 var(--sans); border:1px solid #d9b57660; border-radius:50%; }
+#designs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border-block:1px solid #d9b57655; background:#21070c; }
+.design {
+  display: grid; justify-items:center; align-content: center; padding: 6% 5% 8%; gap: 12px;
+  cursor: zoom-in; color:var(--bone); font:clamp(22px,2.3vw,31px)/1.2 var(--serif); letter-spacing:-.03em;
+  background:radial-gradient(ellipse at 50% 40%,#4a1b1a 0%,transparent 72%);
+}
+.design + .design { border-left: 1px solid #d9b57638; }
+#replay { border:0; border-radius:0; width:auto; font:14px var(--sans); color: var(--brass); margin-right:18px; }
+.plate { display:block; position:relative; width:100%; min-width:0; aspect-ratio:1; }
+.design canvas { display:block; width:100%; }
+.palm {
+  position:absolute; inset:0; opacity:0; pointer-events:none;
+  /* Register the engraving's center at (310,267) with our 476-unit dial. */
+  background:#260a10 url(../palm.svg) 50% 42.65% / 130.252% auto no-repeat;
+  clip-path:circle(39.5%);
+}
+#designs.enlarged { grid-template-columns:1fr; }
+.enlarged .design { padding:16px 0 24px; cursor: zoom-out; border:0; }
+.enlarged .plate { width:min(92vw,63svh,700px); }
+.originals { padding:28px 0; gap:6%; }
+.label { color:var(--brass); white-space:nowrap; }
+#code { display:block; color:var(--text-2); }
+#samples { flex:1; gap:clamp(6px,1.25vw,22px); }
+#samples button { flex:1; max-width:64px; }
+#samples canvas { display:block; width:100%; image-rendering:pixelated; }
+#samples [aria-pressed=true] { outline:1px solid var(--brass); outline-offset:4px; }
+.footnote { color:var(--text-3); border-top:1px solid var(--line); padding-top:18px; }
+@media (hover:hover) and (pointer:fine) {
+  .pager button:hover { border-color:var(--brass); }
+  .design:hover span { color:var(--brass); }
+  #samples button:hover { outline:1px solid var(--bone); outline-offset:3px; }
+}
+@media(max-width:850px) {
+  .originals { flex-direction:column; gap:16px; }
+  #samples { width:100%; }
+  #code { display:inline; margin-left:10px; }
+}
+@media(max-width:630px) {
+  .brand img { width:32px; height:32px; }
+  .top > a:last-child { font-size:13px; }
+  .toolbar { flex-direction:column; padding: 14px 0 12px; gap:8px; position:sticky; top:0; background:var(--oxblood); z-index:1; }
+  .pager { gap:12px; }
+  #replay { margin-right:4px; font-size:13px; }
+  .pager button { width:38px; height:38px; }
+  #designs { grid-template-columns:1fr; }
+  .design + .design { border-left:0; border-top:1px solid #d9b57638; }
+  .design { padding:10px 0 16px; gap:4px; }
+  .design .plate { width:min(60vw,29svh); }
+  .enlarged .plate { width:min(90vw,54svh); }
+  #samples { display:grid; grid-template-columns:repeat(6,1fr); gap:14px; }
+  .footnote { display:block; text-align:center; }
+  .footnote span { display:block; }
+}
