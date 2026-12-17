@@ -110,7 +110,7 @@
                     <option value="1">One, faster</option>
                   </select>
                 </label>
-                <p class="field">Use test data only. Never enter a seed phrase or a password you use elsewhere.</p>
+                <p class="field">Leave these fields blank or use made-up details. Never enter a real password.</p>
                 <label class="field"><span>Test message (optional)</span>
                   <input type="text" id="enrollSecret" maxlength="1024" placeholder="Shown when you recover the key" autocomplete="off" />
                 </label>
@@ -197,23 +197,23 @@
           </ol>
 
           <div class="intro">
-            <p class="eyebrow">What we learned</p>
-            <h2>Could this replace a <em>seed phrase?</em></h2>
+            <p class="eyebrow">After the scan</p>
+            <h2>Your key’s <em>fingerprint.</em></h2>
           </div>
           <div class="story">
-            <p>No. Recovery can fail even with the same hands. The file also reveals information about your readings. We don’t know how hard it would be for someone with a copy to recover the key.</p>
-            <p class="caution">Keep your .palm file private. Never use Palm Reader for real funds or seed phrases.</p>
+            <p>Each test key draws its own pattern. Recover the same key and you’ll see the same curves and colors. Choose <strong>Begin scan</strong> to create a new key, even with the same hands.</p>
+            <p class="caution">Use test data only and keep your .palm file private.</p>
             <details>
-              <summary>What’s in a .palm file?</summary>
-              <p>Along with the encrypted key and any test message, the file stores which features the scanner chose and how to correct errors. It contains no photos. Anyone with a copy can test guesses offline.</p>
+              <summary>Do I need to save the .palm file?</summary>
+              <p>Only if you want to recover the key after closing this tab. Choose <strong>Test recovery</strong> to try now, or save the file and choose <strong>Open .palm</strong> next time.</p>
             </details>
             <details>
-              <summary>How close do the scans need to be?</summary>
-              <p>There’s no single percentage. The scanner looks for groups of reliable features and tries small shifts in alignment. Each palm and each set of knuckles you included must contribute to recovery. If you set a passphrase, you’ll need it too.</p>
+              <summary>Why didn’t my second scan work?</summary>
+              <p>Even the same hands can give different readings. Try again in even light, at the same distance from the camera, with your fingers relaxed. If you set a passphrase, check it too.</p>
             </details>
             <details>
-              <summary>What does the pattern mean?</summary>
-              <p>It’s a visual fingerprint of the key. The same key always draws the same curves in the same colors. The short code shows the first 16 digits of the key’s SHA-256 hash in hexadecimal.</p>
+              <summary>Does the file contain photos of my hands?</summary>
+              <p>No. It stores the encrypted test key, any encrypted message and data that helps correct differences between scans. That data reveals some information about your hand readings. Anyone with the file can test guesses offline.</p>
             </details>
             <details>
               <summary>Where does my data go?</summary>
