@@ -19,7 +19,7 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="A gold engraving of a hand with a keyhole in the palm, beside the title Palm Reader." />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="stylesheet" href="./style.css?v=5" />
+    <link rel="stylesheet" href="./style.css?v=6" />
   </head>
   <body>
     <div class="app" id="app" data-view="home">
@@ -37,7 +37,7 @@
           Palm Reader
         </a>
         <nav>
-          <a href="#research">How it works</a>
+          <a href="#how-it-works">How it works</a>
           <button id="tabRecover">Open .palm <span aria-hidden="true">↗</span></button>
           <button id="tabEnroll" hidden>Back to start</button>
         </nav>
@@ -181,53 +181,16 @@
           </div>
         </details>
 
-        <section id="research" aria-labelledby="researchTitle">
-          <div class="intro">
-            <p class="eyebrow">How it works</p>
-            <h2 id="researchTitle">Two scans, <em>one key.</em></h2>
-          </div>
-          <div class="story">
-            <p>A slight tilt or a change in light can make the same hand look different to a camera. Error correction lets Palm Reader recover the exact key even when some readings change.</p>
-          </div>
-
-          <ol class="method">
-            <li><h3>Scan your hands</h3><p>Show your palms and knuckles to the camera. By default, your browser reads the creases from two angles.</p></li>
-            <li><h3>Create a .palm file</h3><p>Your browser uses those readings to encrypt a random 256-bit test key. The file holds the encrypted key and error-correction data.</p></li>
-            <li><h3>Test recovery</h3><p>Scan again in the same tab. If recovery works, you can see which readings changed and check that all 256 bits of the key match.</p></li>
-          </ol>
-
-          <div class="intro">
-            <p class="eyebrow">After the scan</p>
-            <h2>Your key’s <em>fingerprint.</em></h2>
-          </div>
-          <div class="story">
-            <p>Each test key draws its own pattern. Recover the same key and you’ll see the same curves and colors. Choose <strong>Begin scan</strong> to create a new key, even with the same hands.</p>
-            <p class="caution">Use test data only and keep your .palm file private.</p>
-            <details>
-              <summary>Do I need to save the .palm file?</summary>
-              <p>Only if you want to recover the key after closing this tab. Choose <strong>Test recovery</strong> to try now, or save the file and choose <strong>Open .palm</strong> next time.</p>
-            </details>
-            <details>
-              <summary>Why didn’t my second scan work?</summary>
-              <p>Even the same hands can give different readings. Try again in even light, at the same distance from the camera, with your fingers relaxed. If you set a passphrase, check it too.</p>
-            </details>
-            <details>
-              <summary>Does the file contain photos of my hands?</summary>
-              <p>No. It stores the encrypted test key, any encrypted message and data that helps correct differences between scans. That data reveals some information about your hand readings. Anyone with the file can test guesses offline.</p>
-            </details>
-            <details>
-              <summary>Where does my data go?</summary>
-              <p>Your browser downloads the hand tracker and model from jsDelivr and Google. It processes scans, keys and files locally. The camera stops after capture or cancellation.</p>
-              <p>This tab keeps the last test key, file and first readings in memory so you can compare scans. Choose Clear session or reload to discard this data. Downloads and clipboard copies remain.</p>
-            </details>
-          </div>
-        </section>
+        <palm-guide id="research" role="region" aria-label="How it works">
+          <a href="./guide.md">Read the guide</a>
+        </palm-guide>
       </main>
       <footer>
         <span>Built with Rust and WebAssembly</span>
         <a href="https://github.com/ind-igo/palm-reader" target="_blank" rel="noopener noreferrer">Source on GitHub ↗</a>
       </footer>
     </div>
+    <script type="module" src="./palm-guide.js"></script>
     <script type="module" src="./app.js?v=12"></script>
   </body>
 </html>

@@ -270,16 +270,17 @@ summary::-webkit-details-marker { display: none; }
 /* Research */
 #research { display: grid; grid-template-columns: 38% 56%; gap: 52px 6%; border-top: 1px solid #f5d8ab35; padding: 66px 0; }
 h2 { font-size: clamp(38px, 3.7vw, 48px); max-width: 17ch; }
+.about {
+  grid-column: 1/-1; display: grid; grid-template-columns: 1fr 1fr; column-gap: 6%;
+  padding-bottom: 52px; border-bottom: 1px solid var(--line);
+}
+.about .eyebrow { grid-column: 1/-1; }
+.about h2 { max-width: none; margin-bottom: 20px; }
 .story p + p { margin-top: 16px; }
 .story .caution { font-size: 14px; color: var(--brass); border-left: 1px solid currentColor; padding-left: 16px; }
-.method {
-  grid-column: 1/-1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 5%; list-style: none;
-  border-block: 1px solid var(--line); padding: 44px 0;
-}
-.method li { counter-increment: step; }
-.method li::before { content: counter(step, decimal-leading-zero); font: 12px var(--mono); color: var(--brass); }
-h3 { font-size: 28px; margin: 12px 0; letter-spacing: -.025em; }
-.method p, .story details p { font-size: 15px; }
+#how-it-works { scroll-margin-top: 24px; }
+#how-it-works p:has(> strong:only-child) + p { margin-top: 2px; }
+.story details p { font-size: 15px; }
 .story details { border-bottom: 1px solid var(--line); }
 .story details:first-of-type { border-top: 1px solid var(--line); margin-top: 24px; }
 .story details p:last-child { margin-bottom: 20px; }
@@ -344,9 +345,9 @@ footer a { color: var(--brass); }
   .actions button { padding: 8px; }
   .readings { grid-template-columns: 1fr; }
   #research { display: block; padding: 34px 0; }
+  .about { display: block; margin-bottom: 32px; padding-bottom: 32px; }
+  .about .story + .story { margin-top: 28px; }
   h2 { font-size: 36px; margin-bottom: 20px; }
-  .method { grid-template-columns: 1fr; gap: 24px; margin: 32px 0; padding: 28px 0; }
-  h3 { margin: 6px 0 10px; }
   footer { font-size: 11px; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
   .field select, .field input[type="text"], .field input[type="password"] { font-size: 16px; }
   /* Slim 4-across thumbnail strip so vertical height stays compact */
