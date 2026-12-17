@@ -8,7 +8,17 @@
     <link rel="icon" href="./favicon.ico" sizes="32x32" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <meta name="theme-color" content="#2a0a10" />
-    <meta name="description" content="An experiment in biometric self-custody. Try recovering a 256-bit test key with your hands and a .palm file in your browser." />
+    <meta name="description" content="Can two scans of your hands recover the same key? Try biometric key recovery in your browser with a random test key and a .palm file." />
+    <link rel="canonical" href="https://palm-reader.indigo.foo/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://palm-reader.indigo.foo/" />
+    <meta property="og:title" content="Palm Reader" />
+    <meta property="og:description" content="Can two scans of your hands recover the same key? A biometric experiment that runs in your browser." />
+    <meta property="og:image" content="https://palm-reader.indigo.foo/share.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A gold engraving of a hand with a keyhole in the palm, beside the title Palm Reader." />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="./style.css?v=5" />
   </head>
   <body>
@@ -62,13 +72,13 @@
           </div>
 
           <div class="controls">
-            <p class="eyebrow" id="eyebrow">An experiment in biometric self-custody</p>
+            <p class="eyebrow" id="eyebrow">A biometric experiment</p>
             <div class="title-row">
               <h1 id="title" tabindex="-1">A key in your <em>hands.</em></h1>
               <span class="step-count" id="stepCount" hidden></span>
             </div>
             <div class="step-pips" id="stepPips" aria-hidden="true"></div>
-            <p class="hint" id="hint" aria-live="polite">What if you could recover your crypto wallet without ever having to store a secret recovery phrase?</p>
+            <p class="hint" id="hint" aria-live="polite">Your browser creates a random test key. Can a second scan of your hands recover it from a .palm file?</p>
             <ol class="steps" id="steps"></ol>
 
             <div id="panelEnroll">
@@ -100,11 +110,12 @@
                     <option value="1">One, faster</option>
                   </select>
                 </label>
-                <label class="field"><span>Message to lock with the key (optional)</span>
-                  <input type="text" id="enrollSecret" maxlength="1024" placeholder="Optional test message" autocomplete="off" />
+                <p class="field">Use test data only. Never enter a seed phrase or a password you use elsewhere.</p>
+                <label class="field"><span>Test message (optional)</span>
+                  <input type="text" id="enrollSecret" maxlength="1024" placeholder="Shown when you recover the key" autocomplete="off" />
                 </label>
-                <label class="field"><span>Passphrase, also needed to recover</span>
-                  <input type="password" id="enrollStory" placeholder="None" autocomplete="off" />
+                <label class="field"><span>Test passphrase (optional)</span>
+                  <input type="password" id="enrollStory" placeholder="If set, you’ll need it for recovery" autocomplete="off" />
                 </label>
                 <label class="field check">
                   <input type="checkbox" id="soundEnabled" checked />
@@ -115,7 +126,7 @@
 
             <div id="panelRecover" hidden>
               <div class="slot" id="slotDropzone">
-                <span id="slotStatus" role="status">Drop your .palm file here or choose one.</span>
+                <span id="slotStatus" role="status">Drop a .palm file here</span>
                 <button type="button" class="ghost" id="loadSlotBtn">Load file</button>
                 <input type="file" id="slotFileInput" accept=".palm,application/octet-stream" hidden />
               </div>
@@ -163,7 +174,7 @@
         </div>
         <details id="comparison" hidden>
           <summary id="compareLabel">Compare readings</summary>
-          <p>Each square represents one feature bit from the first angle of each surface. Brass marks a 1 and dark red a 0. Outlines show changes. This raw comparison is separate from the error correction used to recover the key.</p>
+          <p>Each square shows one bit from the first angle, before error correction. Brass means 1 and dark red means 0. Outlines mark bits that changed between scans.</p>
           <div class="readings">
             <figure><figcaption>First scan</figcaption><canvas id="originalBits"></canvas></figure>
             <figure><figcaption>Recovery scan</figcaption><canvas id="newBits"></canvas></figure>
@@ -172,44 +183,42 @@
 
         <section id="research" aria-labelledby="researchTitle">
           <div class="intro">
-            <p class="eyebrow">The experiment</p>
-            <h2 id="researchTitle">Self-custody without a <em>secret backup.</em></h2>
+            <p class="eyebrow">How it works</p>
+            <h2 id="researchTitle">Two scans, <em>one key.</em></h2>
           </div>
           <div class="story">
-            <p>A recovery phrase is hard to back up well. Lose your last copy and you can lose access to your wallet. Make more copies and you have more places to keep secret.</p>
-            <p>Could we keep a file in several places and rely on our hands to open it? Palm Reader tests one part of that idea. Two scans of the same hand will differ. Can they still recover exactly the same key?</p>
-            <p class="caution">This is a research demo. Use test data only. Keep your .palm file private and never use this demo for real funds or seed phrases.</p>
+            <p>A slight tilt or a change in light can make the same hand look different to a camera. Error correction lets Palm Reader recover the exact key even when some readings change.</p>
           </div>
 
           <ol class="method">
-            <li><h3>Read the creases</h3><p>Your camera captures your palms and knuckles. The browser aligns each image, adjusts for lighting and measures the creases as 300 bits per surface.</p></li>
-            <li><h3>Bind a key</h3><p>Your browser generates a random 256-bit key. It uses the readings to protect that key and saves the encrypted key and error-correction data in a .palm file.</p></li>
-            <li><h3>Try a second scan</h3><p>Load the file and scan again. If enough features match on each surface, the browser can correct small differences and recover the key. You can compare both scans in this tab.</p></li>
+            <li><h3>Scan your hands</h3><p>Show your palms and knuckles to the camera. By default, your browser reads the creases from two angles.</p></li>
+            <li><h3>Create a .palm file</h3><p>Your browser uses those readings to encrypt a random 256-bit test key. The file holds the encrypted key and error-correction data.</p></li>
+            <li><h3>Test recovery</h3><p>Scan again in the same tab. If recovery works, you can see which readings changed and check that all 256 bits of the key match.</p></li>
           </ol>
 
           <div class="intro">
-            <p class="eyebrow">Open questions</p>
-            <h2>Could hands alone <em>create a key?</em></h2>
+            <p class="eyebrow">What we learned</p>
+            <h2>Could this replace a <em>seed phrase?</em></h2>
           </div>
           <div class="story">
-            <p>A successful scan tells us we recovered a key that the browser generated. We still need to measure how much unpredictable information our hands can supply. Could we use that information to reproduce a key without a helper file?</p>
-            <p>Even with the file, would the same hands work months later on another camera? Could a photograph pass? What could someone learn from a copy of the file?</p>
+            <p>No. Recovery can fail even with the same hands. The file also reveals information about your readings. We don’t know how hard it would be for someone with a copy to recover the key.</p>
+            <p class="caution">Keep your .palm file private. Never use Palm Reader for real funds or seed phrases.</p>
             <details>
               <summary>What’s in a .palm file?</summary>
-              <p>The PALMRDR2 format includes encrypted key material, sampled feature positions, error-correction data, salts, nonces and an optional encrypted message. It omits camera images. Someone with a copy can try guesses offline. We haven’t established how much biometric information the file reveals or whether it’s safe to publish.</p>
+              <p>Along with the encrypted key and any test message, the file stores which features the scanner chose and how to correct errors. It contains no photos. Anyone with a copy can test guesses offline.</p>
             </details>
             <details>
-              <summary>How does recovery work?</summary>
-              <p>MediaPipe tracks hand landmarks. Rust compiled to WebAssembly extracts feature bits from normalized palm and knuckle regions. For each surface, enrollment samples groups of reliable bits and builds 1,024 encrypted records called lockers.</p>
-              <p>Recovery uses binary Golay [23,12,7] codes to correct small differences. KMAC256 derives keys for the lockers, and XChaCha20-Poly1305 verifies and decrypts the data. Each surface has to yield its part of the key. An optional passphrase adds an Argon2id step.</p>
+              <summary>How close do the scans need to be?</summary>
+              <p>There’s no single percentage. The scanner looks for groups of reliable features and tries small shifts in alignment. Each palm and each set of knuckles you included must contribute to recovery. If you set a passphrase, you’ll need it too.</p>
             </details>
             <details>
               <summary>What does the pattern mean?</summary>
-              <p>The same key always produces the same guilloché pattern and colors. Its SHA-256 hash selects the inks and seeds a grid in Conway’s Game of Life. As the grid evolves, the history of each cell shapes the curves. The code beneath the pattern shows the first 16 hex digits of the hash. When you test recovery in this tab, the app compares the full keys.</p>
+              <p>It’s a visual fingerprint of the key. The same key always draws the same curves in the same colors. The short code shows the first 16 digits of the key’s SHA-256 hash in hexadecimal.</p>
             </details>
             <details>
-              <summary>What stays in this browser?</summary>
-              <p>Scans, keys and files are processed locally. The first scan downloads the hand tracker and model from jsDelivr and Google. The camera stops after capture or cancellation. For comparison, this tab keeps the last enrollment key, file and first reading of each surface in memory. Clear the session or reload to discard them.</p>
+              <summary>Where does my data go?</summary>
+              <p>Your browser downloads the hand tracker and model from jsDelivr and Google. It processes scans, keys and files locally. The camera stops after capture or cancellation.</p>
+              <p>This tab keeps the last test key, file and first readings in memory so you can compare scans. Choose Clear session or reload to discard this data. Downloads and clipboard copies remain.</p>
             </details>
           </div>
         </section>
@@ -219,6 +228,6 @@
         <a href="https://github.com/ind-igo/palm-reader" target="_blank" rel="noopener noreferrer">Source on GitHub ↗</a>
       </footer>
     </div>
-    <script type="module" src="./app.js?v=11"></script>
+    <script type="module" src="./app.js?v=12"></script>
   </body>
 </html>

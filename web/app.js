@@ -837,7 +837,7 @@ function showView(view) {
   $("resetBtn").hidden = !(idle || done) || !(enrollment || activeSlotBytes);
   resultEl.hidden = $("fingerprint").hidden = !done;
   stepsEl.hidden = stepPipsEl.hidden = view !== "scan";
-  eyebrow.textContent = view === "home" ? home.label : mode === "recover" ? "Key recovery" : "Key enrollment";
+  eyebrow.textContent = view === "home" ? home.label : mode === "recover" ? "Recovery scan" : "First scan";
   if (view !== "home") titleEl.focus({ preventScroll: true });
 }
 
@@ -848,8 +848,8 @@ function showIdle() {
     showView("home");
   } else {
     say(activeSlotBytes
-      ? "Your .palm file is loaded. Scan the same hands you used to create it."
-      : "Load your .palm file, then scan the same hands you used to create it.", "Recover your key");
+      ? "File loaded. Scan the same hands you used the first time."
+      : "Open your .palm file, then scan the same hands again.", "Recover your test key");
     startRecoverBtn.disabled = !activeSlotBytes;
     showView("recover");
   }
@@ -922,7 +922,7 @@ $("resetBtn").addEventListener("click", () => {
   enrollment = activeSlotBytes = activeSlotMeta = null;
   enrollSecretEl.value = enrollStoryEl.value = recoverStoryEl.value = "";
   recoverStoryWrap.hidden = true;
-  slotStatusEl.textContent = "Drop your .palm file here or choose one.";
+  slotStatusEl.textContent = "Drop a .palm file here";
   tabEnroll.click();
 });
 
@@ -979,7 +979,7 @@ startRecoverBtn.addEventListener("click", () => {
   if (!activeSlotBytes || !activeSlotMeta) return;
   if (activeSlotMeta.hasStory && !recoverStoryEl.value.trim()) {
     recoverStoryEl.focus();
-    say("Enter the passphrase you set when you enrolled.");
+    say("Enter the passphrase you set on your first scan.");
     return;
   }
   beginFlow();
@@ -1624,8 +1624,8 @@ async function finishFlow() {
   renderSteps(steps.length);
   syncStageChrome();
   showView("busy");
-  say(enroll ? "Binding a random 256-bit key to these readings." : "Checking your readings against the .palm file.",
-    enroll ? "Creating your key" : "Checking your hands");
+  say(enroll ? "Encrypting a random test key with your readings." : "Checking your readings against the .palm file.",
+    enroll ? "Creating your file" : "Checking your scan");
 
   try {
     const res = enroll
@@ -1663,9 +1663,9 @@ async function finishFlow() {
       setActiveSlot(res.slotBytes, n === 4 ? "full-hands.palm" : "dual-palms.palm");
       enrollment = { file: res.slotBytes, reading, vmk: res.vmk };
       enrollStoryEl.value = enrollSecretEl.value = "";
-      say("Your .palm file holds the encrypted key and recovery data. Keep it private. To test recovery, scan again" +
-        (activeSlotMeta.hasStory ? " with your passphrase." : "."), "Your key is ready");
-      $("resultMeta").textContent = `Bound in ${res.ms.toFixed(0)} ms · ${Math.round(res.slotBytes.length / 1024)} KB file`;
+      say("Scan again to test recovery" + (activeSlotMeta.hasStory ? " with your passphrase." : ".") +
+        " To try later, save the .palm file and keep it private.", "Your test key is ready");
+      $("resultMeta").textContent = `Created in ${res.ms.toFixed(0)} ms · ${Math.round(res.slotBytes.length / 1024)} KB file`;
     } else {
       recoverStoryEl.value = "";
       const sameFile = enrollment && enrollment.file.length === activeSlotBytes.length &&
@@ -1677,7 +1677,7 @@ async function finishFlow() {
           (identical ? "All 256 key bits match the first scan." : "The key differs from the first scan."),
           identical ? "Same key recovered" : "Different key");
       } else {
-        say("All required surfaces matched. This file has no enrollment reading in this tab to compare.", "Key recovered");
+        say("Your scan opened the file. The original scan isn’t available in this tab for comparison.", "Test key recovered");
       }
       recoverSecretEl.textContent = res.secretText;
       $("resultMeta").textContent = `Recovered in ${res.ms.toFixed(0)} ms · ${res.checks.reduce((a, b) => a + b, 0).toLocaleString()} checks`;

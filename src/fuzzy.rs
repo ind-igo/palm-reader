@@ -1,7 +1,5 @@
-//! Tier-0 Post-Quantum Sample-then-Correct Multi-Surface Fuzzy Extractor.
-//!
-//! Supports 2 surfaces (Dual Palms) or 4 surfaces (Full Hands: Dual Palms +
-//! Dual Back-of-Knuckles — 8 PIP joints) in one unified binary `.palm` format.
+//! Experimental key binding for two palms, optionally including both sets of knuckles.
+//! The `.palm` file stores the encrypted test key and error-correction data.
 //!
 //! Primitives:
 //!   - Inner ECC:  Binary Golay [23, 12, 7] (corrects <= 3 errors per 23-bit block)

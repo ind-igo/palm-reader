@@ -3,7 +3,7 @@ name = "palm-reader"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Browser-native post-quantum dual-palm fuzzy extractor (Rust -> WASM)"
+description = "A browser experiment in recovering a random test key with hand scans and a .palm file"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

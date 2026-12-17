@@ -1,48 +1,58 @@
 # Palm Reader
 
-**A key in your hands.** An experiment in biometric self-custody.
+[![Palm Reader. A gold engraving of a hand with a keyhole in the palm.](web/share.png)](https://palm-reader.indigo.foo/)
 
-Could you recover a wallet without keeping a secret copy of its recovery phrase? Palm Reader tests a smaller question. Given two slightly different readings of your hands, can you recover a random 256-bit test key using a `.palm` helper file?
+**Can two scans of your hands recover the same key?** Palm Reader is a biometric experiment that runs in your browser. The first scan pairs a random 256-bit test key with your hand readings in a `.palm` file. The second tries to recover that key from the file.
 
-**Use test data only.** Keep the file private. Never enter a real recovery phrase or use the result for funds. This demo has no wallet integration.
+**[Try Palm Reader ↗](https://palm-reader.indigo.foo/)**
+
+Keep your `.palm` file private. Never use Palm Reader for real funds or seed phrases. Recovery can fail even with the same hands. The file reveals information about your readings and lets anyone with a copy test guesses offline.
 
 ## Try the experiment
 
-The repository includes the prebuilt WebAssembly module. From the repository root, run
+1. Choose **Begin scan** and follow the camera guides. Use even light and keep your fingers relaxed. You can choose **Palms only** under **Options**.
+2. Choose **Test recovery** to scan again. If you set a test passphrase, enter it again.
+3. If recovery works, the app checks all 256 key bits. Open **Compare readings** to see which hand measurements changed.
+
+To try again later, save the file and choose **Open .palm**. Comparing readings requires the original scan in the same tab.
+
+## How it works
+
+A slight change in light or angle can change a reading. The scanner looks for reliable features in your palms and knuckles. It uses those readings to encrypt the test key and stores the encrypted key and error-correction data in the file. A fresh scan must match closely enough on every surface you included.
+
+This is **biometric key binding**. The key’s length tells us how many random bits the browser generated. We haven’t established how much security the hand readings provide once someone has the file.
+
+<details>
+<summary>Scanner and cryptography</summary>
+
+MediaPipe locates your hands. [Rust compiled to WebAssembly](src/palm.rs) aligns each region and combines ten frames into 300 feature bits per surface at each angle. The [binding code](src/fuzzy.rs) samples groups of reliable features to create 1,024 encrypted records per surface. Recovery uses binary Golay codes for error correction, KMAC256 for key derivation and XChaCha20-Poly1305 for authenticated encryption. An optional test passphrase adds an Argon2id step.
+
+</details>
+
+<details>
+<summary>Visual fingerprints</summary>
+
+The [fingerprint generator](web/key-art.js) uses a SHA-256 hash of the key to seed a grid in Conway’s Game of Life. The [guilloché renderer](web/guilloche.js) turns the history of the cells into curves and selects one of twelve palettes. The short code shows the first eight bytes of the hash in hexadecimal.
+
+The design takes inspiration from [LifeHash](https://developer.blockchaincommons.com/lifehash/). The image helps you recognize a key. The app checks the complete key separately.
+
+</details>
+
+## Privacy
+
+The first scan downloads MediaPipe and its model from jsDelivr and Google. The browser processes scans, keys and files locally. The file contains no photos. This tab keeps the last test key, file and first readings in memory for comparison. Choose **Clear session** or reload to discard them. Downloads and clipboard copies remain.
+
+## Run locally
+
+The WebAssembly module is included. From the repository root, run
 
 ```sh
 python3 -m http.server 8443 --bind 127.0.0.1 --directory web
 ```
 
-Open [Palm Reader on localhost](http://127.0.0.1:8443).
+Open [Palm Reader on localhost](http://127.0.0.1:8443). Camera access outside localhost requires HTTPS.
 
-1. Choose **Begin scan** and allow camera access. Use even light and follow the guides. By default, desktop captures both hands together and mobile captures one at a time. Options include palms only, a second angle, a passphrase and a test message.
-2. Save the `.palm` file. The pattern and short code identify the key visually. **Reveal** shows the actual key in hexadecimal. **Copy** writes the hex key to the clipboard.
-3. Choose **Test recovery** for a second scan, or use **Open .palm** to load a saved file. Recovery requires the original file, matching hands and any passphrase set during enrollment.
-4. For the last enrollment in the same tab, compare the first pose of each surface with the recovery reading. The highlighted differences are raw feature bits. The app checks the recovered key separately, byte for byte.
+- Run `./build.sh` with Rust and the `wasm32-unknown-unknown` target to test the Rust code and rebuild `web/palm_reader.wasm`.
+- Run `node --test tests/*.js` with Node 22 or later to test the visual fingerprints.
 
-## How it works
-
-- **Capture.** MediaPipe Hand Landmarker locates the hands. The Rust/WASM module aligns regions of the palms and finger joints, normalizes lighting and pools bursts of frames into 300 feature bits per surface.
-- **Binding.** The browser generates a fresh random key with Web Crypto. For each surface, the demo samples groups of features from the more reliable bits and creates 1,024 encrypted records. The `PALMRDR2` file includes the wrapped key, encrypted records, error-correction data and optional encrypted message.
-- **Recovery.** A Web Worker runs Rust/WASM to try the new readings against the records using binary Golay [23,12,7] codes, KMAC256 and XChaCha20-Poly1305. Each surface must recover its part of the wrapping key. An optional passphrase adds an Argon2id step.
-
-## Visual fingerprints
-
-[`web/key-art.js`](web/key-art.js) implements a custom visual fingerprint inspired by [LifeHash](https://developer.blockchaincommons.com/lifehash/). It uses no library and produces its own images, which differ from LifeHash v2. A SHA-256 digest seeds a wrapping 16 × 16 board in Conway’s Game of Life. The renderer tracks when each cell was last alive until a state repeats or 96 generations pass. [The guilloché renderer](web/guilloche.js) maps the resulting 32 × 32 pattern onto a dial and samples it at three radii to bend the curves. The same digest selects one of twelve ink palettes and determines the position of the highlight. The caption shows the first eight digest bytes in hex.
-
-The image and short code are recognition aids. The same-tab recovery check compares all 32 key bytes independently.
-
-## Limits and privacy
-
-A successful recovery demonstrates biometric key binding. The browser supplies the random key. The amount of unpredictable information in the hand measurements remains unknown. The feature count, key length and observed changes between two readings cannot establish that amount.
-
-Open questions include reliability across devices and time, false matches, presentation attacks, and information leakage through one or more enrollments. A copy of the helper file allows offline guesses. Safe public replication and recovery from hands alone are research goals.
-
-Scanning starts on request. The first scan fetches MediaPipe from jsDelivr and a model from Google. The app processes frames, files and keys in the browser. It stops the camera after capture or cancellation. To support comparisons, the tab retains the last enrollment, including the key, file and first-pose bits, in memory. **Clear session** or reload to discard that state. Downloads and clipboard copies remain under your control.
-
-## Build and deploy
-
-Run `./build.sh` with Rust and the `wasm32-unknown-unknown` target installed to run the Rust tests and rebuild `web/palm_reader.wasm`. Serve `web/` on HTTPS for camera access outside localhost. The existing Cloudflare configuration serves that directory.
-
-The engraving is an SVG. IBM Plex Sans and Mono are served locally under the SIL Open Font License, with license files in `web/fonts/`.
+[MIT license](LICENSE). IBM Plex Sans and Mono are bundled under the SIL Open Font License. See [web/fonts](web/fonts/).
